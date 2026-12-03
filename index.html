@@ -1,0 +1,1462 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>御見積書メーカー</title>
+<script src="./jspdf.umd.min.js"></script>
+<script src="./supabase.js"></script>
+<script src="./config.js"></script>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" href="./icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="見積書">
+<meta name="theme-color" content="#1E5B75">
+<style>
+:root{
+  --bg:#E9EDEF; --surface:#FFFFFF; --ink:#1B2428; --muted:#5C696F; --line:#CBD3D7;
+  --accent:#1E5B75; --accent-ink:#FFFFFF; --accent-soft:#DCE9EF; --warn:#C98E0B; --warn-soft:#FBF1D6;
+  --danger:#A8322B; --shadow:0 1px 2px rgba(20,40,50,.12),0 6px 18px rgba(20,40,50,.08);
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#12181B; --surface:#1B2327; --ink:#E6ECEE; --muted:#97A5AB; --line:#33424A;
+    --accent:#6FB3D2; --accent-ink:#0C1A20; --accent-soft:#1F3440; --warn:#E5B23C; --warn-soft:#3A3120;
+    --danger:#E0756C; --shadow:0 1px 2px rgba(0,0,0,.4);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12181B; --surface:#1B2327; --ink:#E6ECEE; --muted:#97A5AB; --line:#33424A;
+  --accent:#6FB3D2; --accent-ink:#0C1A20; --accent-soft:#1F3440; --warn:#E5B23C; --warn-soft:#3A3120;
+  --danger:#E0756C; --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",system-ui,sans-serif;font-size:15px;line-height:1.55;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--surface)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.vh{position:fixed;width:1px;height:1px;opacity:0;overflow:hidden;left:0;bottom:0;z-index:-1}
+img{max-width:100%}
+
+/* top bar */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar-in{display:flex;align-items:center;gap:10px;padding:10px 14px;min-height:54px;max-width:760px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{width:30px;height:38px;border:2px solid var(--ink);border-radius:2px;position:relative;flex:none;background:var(--surface)}
+.brand-mark::before{content:"";position:absolute;left:4px;right:4px;top:6px;height:2px;background:var(--ink);box-shadow:0 5px 0 var(--ink),0 10px 0 var(--accent),0 15px 0 var(--accent)}
+.brand-t{font-weight:700;font-size:17px;letter-spacing:.08em}
+.brand-s{font-size:12px;color:var(--muted)}
+.back{border:0;background:none;color:var(--accent);font-weight:600;padding:6px 4px;white-space:nowrap}
+.bar-title{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.save{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600;color:var(--muted);white-space:nowrap}
+.save.is-dirty{background:var(--warn);border-color:var(--warn);color:#1E1606}
+.save.is-dirty::before{content:"●";font-size:9px;margin-right:6px;vertical-align:2px}
+.tabs{display:flex;max-width:760px;margin:0 auto;padding:0 8px}
+.tabs button{flex:1;border:0;background:none;padding:10px 4px 9px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.count{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;margin-left:2px}
+
+main{max-width:760px;margin:0 auto;padding:16px 14px 120px}
+.h2{font-size:14px;font-weight:700;color:var(--muted);margin:22px 2px 10px;letter-spacing:.04em}
+.h2:first-child{margin-top:4px}
+
+/* home */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:16px 12px 14px;display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:var(--shadow)}
+.tile:active{transform:scale(.98)}
+.mini{background:#fff;border:1px solid #9AA6AB;display:block;padding:5px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.mini.portrait{width:62px;height:88px}
+.mini.landscape{width:96px;height:68px;margin:10px 0}
+.mini i{display:grid;grid-template-columns:repeat(var(--c),1fr);grid-template-rows:repeat(var(--r),1fr);gap:3px;width:100%;height:100%}
+.mini b{background:#C8D6DC;border-bottom:3px solid #8FA1A9}
+.tile-t{font-weight:700;font-size:16px;margin-top:4px}
+.tile-s{font-size:12px;color:var(--muted);text-align:center}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.item-main{flex:1;min-width:0;border:0;background:none;display:flex;align-items:center;gap:12px;padding:12px;text-align:left}
+.item-ico{flex:none;background:#fff;border:1px solid #9AA6AB}
+.item-ico.portrait{width:26px;height:36px}.item-ico.landscape{width:36px;height:26px}
+.item-t{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-s{display:block;font-size:12px;color:var(--muted)}
+.icon-btn{border:0;border-left:1px solid var(--line);background:none;width:52px;font-size:20px;color:var(--muted)}
+.empty{border:1.5px dashed var(--line);border-radius:12px;padding:22px;text-align:center;color:var(--muted);font-size:14px}
+
+/* settings */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0}
+.prow+.prow{border-top:1px solid var(--line)}
+.plabel{font-size:14px;font-weight:600}
+.phint{font-size:12px;color:var(--muted);font-weight:400}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.seg button{border:0;background:none;padding:7px 14px;font-size:14px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.stepper button{border:0;background:none;width:40px;height:36px;font-size:20px;color:var(--accent)}
+.stepper button:disabled{color:var(--line)}
+.stepper b{min-width:54px;text-align:center;font-size:15px}
+
+/* forms */
+.fgroup{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;margin-bottom:14px}
+.fgroup h3{font-size:13px;color:var(--accent);margin:10px 0 2px;letter-spacing:.06em}
+.field{display:block;margin-top:10px}
+.field>span{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:4px}
+.field input,.field textarea,.sheet input,.sheet textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);padding:10px 11px;font:inherit;font-size:16px}
+.field textarea,.sheet textarea{resize:vertical;line-height:1.5}
+.mini-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--accent);font-weight:600}
+.check{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.cover-pv{margin-bottom:14px}
+.cover-pv canvas{width:100%;display:block;background:#fff;box-shadow:var(--shadow);border-radius:2px}
+.cv-note{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+
+/* photo pages */
+.page-head{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 8px}
+.page-head b{font-size:14px}
+.page-head .acts{display:flex;gap:6px}
+.paper{background:#fff;color:#222;width:100%;aspect-ratio:210/297;padding:3.6%;display:flex;flex-direction:column;gap:6px;box-shadow:var(--shadow);border-radius:2px}
+.paper.landscape{aspect-ratio:297/210}
+.phd{border:0;background:#F4F6F7;color:#333;text-align:left;font-size:10px;line-height:1.5;padding:4px 6px;border-radius:3px;display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+.phd.none{display:block;color:#7A878C;text-align:center;background:none;border:1px dashed #C4CCD0}
+.phd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pgrid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));border:1px solid #333}
+.slot{border:.5px solid #555;background:#fff;color:#222;padding:0;display:flex;flex-direction:column;min-height:0;min-width:0;text-align:left;position:relative}
+.slot.sel{outline:3px solid var(--accent);outline-offset:-3px;z-index:2}
+.slab{font-size:9px;font-weight:700;text-align:center;border-bottom:.5px solid #888;padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.simg{flex:1;min-height:0;position:relative;overflow:hidden;container-type:size;margin:3px;background:#F1F3F4}
+.simg img{position:absolute;inset:0;width:100%;height:100%;object-fit:var(--fit,cover)}
+.simg img.r90,.simg img.r270{inset:auto;top:50%;left:50%;width:100cqh;height:100cqw}
+.simg img.r90{transform:translate(-50%,-50%) rotate(90deg)}
+.simg img.r270{transform:translate(-50%,-50%) rotate(270deg)}
+.simg img.r180{transform:rotate(180deg)}
+.plus{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#5D7884;font-size:20px;line-height:1.1}
+.plus small{font-size:9px;margin-top:2px}
+.scap{border-top:.5px solid #999;padding:1px 4px 2px;font-size:8.5px;line-height:1.35}
+.scap span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.addpage{width:100%;margin-top:16px;border:1.5px dashed var(--line);background:none;border-radius:12px;padding:14px;color:var(--accent);font-weight:700}
+.swapbar{position:sticky;top:calc(env(safe-area-inset-top,0px) + 100px);z-index:5;background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;font-size:14px;font-weight:600}
+.swapbar button{border:0;background:var(--accent-ink);color:var(--accent);border-radius:999px;padding:5px 14px;font-weight:700}
+
+/* preview */
+.pv{display:flex;flex-direction:column;gap:18px}
+.pv-page{margin:0}
+.pv-page canvas{width:100%;display:block;background:#fff;box-shadow:var(--shadow)}
+.pv-page figcaption{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+
+/* buttons */
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:11px;padding:11px 14px;font-weight:700;font-size:15px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{padding:6px 11px;font-size:13px;border-radius:9px}
+.btn.danger{color:var(--danger)}
+.btn.block{width:100%}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--surface);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+.dock-in{max-width:760px;margin:0 auto;display:flex;gap:10px}
+.dock-in .btn{flex:1}
+
+/* sheet */
+.sheet-wrap{position:fixed;inset:0;z-index:50;background:rgba(10,20,25,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet-wrap[hidden]{display:none}
+.sheet{background:var(--surface);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:6px 16px calc(18px + env(safe-area-inset-bottom,0px));animation:up .22s ease-out}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+@keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
+.sheet::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 8px}
+.sh-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.sh-head b{font-size:17px}
+.sh-close{border:0;background:none;color:var(--accent);font-weight:700;padding:6px}
+.sheet label{display:block;margin-top:10px;font-size:12px;color:var(--muted)}
+.sheet label input,.sheet label textarea{margin-top:4px}
+.sh-img{height:190px;background:#F1F3F4;border-radius:10px;position:relative;overflow:hidden;container-type:size;margin-top:4px}
+.sh-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.sh-img img.r90,.sh-img img.r270{inset:auto;top:50%;left:50%;width:100cqh;height:100cqw}
+.sh-img img.r90{transform:translate(-50%,-50%) rotate(90deg)}
+.sh-img img.r270{transform:translate(-50%,-50%) rotate(270deg)}
+.sh-img img.r180{transform:rotate(180deg)}
+.gbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.rbtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.vbtns{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.sh-text{font-size:14px;color:var(--muted);margin:4px 0 0}
+.notice{background:var(--warn-soft);border:1px solid var(--warn);border-radius:12px;padding:12px;margin-top:14px;font-size:14px}
+.notice .btn{margin-top:10px}
+
+/* toast & busy */
+#toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;width:min(92vw,440px);pointer-events:none}
+.t{background:var(--ink);color:var(--surface);padding:11px 14px;border-radius:12px;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:auto;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.t button{border:0;background:var(--warn);color:#1E1606;border-radius:999px;padding:5px 12px;font-weight:700;font-size:13px;flex:none}
+#busy{position:fixed;inset:0;z-index:70;background:rgba(10,20,25,.55);display:flex;align-items:center;justify-content:center}
+#busy[hidden]{display:none}
+.busy-box{background:var(--surface);border-radius:16px;padding:20px 26px;text-align:center;min-width:220px}
+.spin{width:30px;height:30px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;margin:0 auto 10px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.warnbar{background:var(--warn-soft);border:1px solid var(--warn);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+
+/* account & sync */
+.acct{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--accent);margin-left:auto;white-space:nowrap}
+.sync{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:0 2px 10px}
+.sync i{width:8px;height:8px;border-radius:50%;background:#3E9A6A;flex:none}
+.sync.pending i{background:var(--warn)}.sync.busy i{background:var(--accent);animation:pl 1s ease-in-out infinite}.sync.err i{background:var(--danger)}
+@keyframes pl{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.sync.busy i{animation:none}}
+.auth{max-width:400px;margin:6vh auto 0;padding:0 4px}
+.auth-head{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:22px;text-align:center}
+.auth-head .brand-mark{width:44px;height:56px}
+.auth-head .brand-mark::before{left:7px;right:7px;top:10px;height:3px;box-shadow:0 8px 0 var(--ink),0 16px 0 var(--accent),0 24px 0 var(--accent)}
+.auth-t{font-size:21px;font-weight:700;letter-spacing:.08em}
+.auth-s{font-size:13px;color:var(--muted)}
+.auth .fgroup{padding:6px 16px 16px}
+.auth .btn.primary{margin-top:16px}
+.auth-alt{display:flex;justify-content:space-between;gap:10px;margin-top:14px;font-size:14px}
+.link{border:0;background:none;color:var(--accent);font-weight:600;padding:6px 2px}
+.auth-msg{font-size:13px;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--accent-soft)}
+.auth-msg.err{background:var(--warn-soft);border:1px solid var(--warn)}
+.kv{font-size:14px;padding:8px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
+.kv span{color:var(--muted)}
+.kv b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* folders & seals */
+.fbar{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px;scrollbar-width:none}
+.fbar::-webkit-scrollbar{display:none}
+.fchip{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;white-space:nowrap}
+.fchip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.fchip.add{color:var(--accent);border-style:dashed}
+.fchip small{font-weight:500;opacity:.75;margin-left:4px}
+.ftools{display:flex;gap:8px;margin:-2px 0 10px}
+.ftools .mini-btn{margin:0}
+.seals{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px}
+.seal-btn{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:6px 10px 6px 6px;font-size:14px;font-weight:600;color:var(--ink)}
+.seal-btn.on{border-color:#C8102E;box-shadow:0 0 0 2px rgba(200,16,46,.18)}
+.seal-btn canvas{width:30px;height:30px;display:block}
+.seal-btn.none{padding:6px 12px}
+.seal-h{font-size:13px;color:var(--muted);margin:6px 0 6px}
+.fpick{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.fpick .btn.on{border-color:var(--accent);background:var(--accent-soft)}
+
+/* work items */
+.items{margin-top:6px}
+.it-head,.it-row{display:grid;grid-template-columns:1fr 34px;gap:6px;align-items:center}
+.items.q .it-head,.items.q .it-row{grid-template-columns:1fr 52px 62px 34px}
+.it-head{font-size:12px;color:var(--muted);margin:8px 0 4px}
+.it-head .r{text-align:right}
+.it-row{margin-bottom:6px}
+.it-row input,.it-row select{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);padding:9px 8px;font:inherit;font-size:16px;min-width:0}
+.it-row .qty{text-align:right}
+.it-row select{padding:9px 4px;appearance:none;-webkit-appearance:none;text-align:right;text-align-last:right}
+.it-del{border:1px solid var(--line);background:var(--surface);border-radius:9px;height:40px;color:var(--muted);font-size:16px}
+.it-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+
+/* print-image view */
+.pvp{position:relative;margin:0 0 6px}
+.pvp canvas{width:100%;display:block;background:#fff;box-shadow:var(--shadow);cursor:pointer}
+.pvp .ld{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
+.pvhint{font-size:12px;color:var(--muted);text-align:center;margin:4px 0 14px}
+.lchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.lchips button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600;color:var(--ink)}
+.lchips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.hschk{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+
+/* estimate rows */
+.sum-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:14px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px}
+.sum-card b{text-align:right;font-variant-numeric:tabular-nums}
+.sum-card .tot{font-size:17px;font-weight:700;border-top:1px solid var(--line);padding-top:6px;margin-top:2px}
+.sum-card .tot+b{font-size:19px;border-top:1px solid var(--line);padding-top:6px;margin-top:2px;color:var(--accent)}
+.rows{display:flex;flex-direction:column;gap:10px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.row.head{border-left:4px solid var(--accent)}
+.row.disc{border-left:4px solid var(--warn)}
+.row.blank{padding:6px 10px;color:var(--muted);font-size:13px}
+.row-top{display:flex;align-items:center;gap:6px}
+.row-no{flex:none;min-width:26px;font-size:12px;color:var(--muted);font-weight:700}
+.row input{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);padding:9px 8px;font:inherit;font-size:16px;min-width:0}
+.row .num{text-align:right;font-variant-numeric:tabular-nums}
+.row-grid{display:grid;grid-template-columns:62px 1fr 1fr;gap:6px;margin-top:6px}
+.row-grid label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.row-amt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:12px;color:var(--muted)}
+.row-amt input{max-width:150px}
+.row-ops{display:flex;gap:4px;flex:none}
+.row-ops button{border:1px solid var(--line);background:var(--surface);border-radius:8px;width:32px;height:34px;color:var(--muted);font-size:14px}
+.addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.prow select{border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);padding:8px;font:inherit;font-size:16px}
+.est-tile{width:100%;flex-direction:row;justify-content:center;gap:14px;padding:18px}
+.est-tile .tile-t{margin:0}
+</style>
+</head>
+<body>
+<header class="bar" id="bar"></header>
+<main id="view"></main>
+<div class="dock" id="dock" hidden><div class="dock-in" id="dockIn"></div></div>
+<div class="sheet-wrap" id="sheetWrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div id="toast" aria-live="polite"></div>
+<div id="busy" hidden><div class="busy-box"><div class="spin"></div><div id="busyText">処理中</div></div></div>
+<datalist id="unitList"><option value="式"><option value="㎥"><option value="㎡"><option value="m"><option value="回"><option value="月"><option value="日"><option value="時間"><option value="名"><option value="人工"><option value="台"><option value="枚"><option value="基"><option value="個"><option value="本"><option value="箇所"><option value="室"><option value="kg"><option value="L"></datalist>
+<script>
+"use strict";
+/* ---------- utilities ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-5);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function todayStr() { const d = new Date(); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; }
+function fmtDate(t) { const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; }
+
+/* ---------- storage (IndexedDB, in-memory fallback) ---------- */
+const DB = {
+  db: null, mem: null,
+  name: "mitsumori",
+  close() { try { this.db && this.db.close(); } catch (e) {} this.db = null; this.mem = null; },
+  async open(name = "mitsumori") {
+    this.close(); this.name = name;
+    try {
+      await new Promise((res, rej) => {
+        const req = indexedDB.open(name, 2);
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          if (!d.objectStoreNames.contains("reports")) d.createObjectStore("reports", { keyPath: "id" });
+          if (!d.objectStoreNames.contains("images")) d.createObjectStore("images");
+          if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta");
+        };
+        req.onsuccess = () => { this.db = req.result; res(); };
+        req.onerror = () => rej(req.error);
+        setTimeout(() => rej(new Error("timeout")), 4000);
+      });
+    } catch (e) {
+      this.mem = { reports: new Map(), images: new Map() };
+    }
+  },
+  tx(store, mode, fn) {
+    return new Promise((res, rej) => {
+      const t = this.db.transaction(store, mode);
+      const r = fn(t.objectStore(store));
+      let out;
+      if (r) r.onsuccess = () => { out = r.result; };
+      t.oncomplete = () => res(out);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
+    });
+  },
+  async getAll() { return this.mem ? [...this.mem.reports.values()].map(x => JSON.parse(JSON.stringify(x))) : (await this.tx("reports", "readonly", s => s.getAll())) || []; },
+  async get(id) { return this.mem ? JSON.parse(JSON.stringify(this.mem.reports.get(id) || null)) : this.tx("reports", "readonly", s => s.get(id)); },
+  async put(r) { if (this.mem) { this.mem.reports.set(r.id, JSON.parse(JSON.stringify(r))); return; } return this.tx("reports", "readwrite", s => s.put(r)); },
+  async del(id) { if (this.mem) { this.mem.reports.delete(id); return; } return this.tx("reports", "readwrite", s => s.delete(id)); },
+  async putImg(id, b) { if (this.mem) { this.mem.images.set(id, b); return; } return this.tx("images", "readwrite", s => s.put(b, id)); },
+  async getImg(id) { if (this.mem) return this.mem.images.get(id); return this.tx("images", "readonly", s => s.get(id)); },
+  async delImg(id) { if (this.mem) { this.mem.images.delete(id); return; } return this.tx("images", "readwrite", s => s.delete(id)); },
+  async getMeta(k) { if (this.mem) return this.mem.meta?.get(k); return this.tx("meta", "readonly", s => s.get(k)); },
+  async putMeta(k, v) { if (this.mem) { (this.mem.meta ||= new Map()).set(k, v); return; } return this.tx("meta", "readwrite", s => s.put(v, k)); },
+  async imgKeys() { if (this.mem) return [...this.mem.images.keys()]; return (await this.tx("images", "readonly", s => s.getAllKeys())) || []; }
+};
+
+/* ---------- seal (電子印鑑) ---------- */
+const SEAL_RED = "#C8102E";
+function drawSeal(g, cx, cy, r, name, alpha = 0.9) {
+  const chars = [...String(name).replace(/\s/g, "")].slice(0, 4);
+  if (!chars.length) return;
+  g.save();
+  g.globalAlpha = alpha;
+  g.strokeStyle = SEAL_RED; g.fillStyle = SEAL_RED;
+  g.lineWidth = Math.max(1, r * 0.1);
+  g.beginPath(); g.arc(cx, cy, r - g.lineWidth / 2, 0, Math.PI * 2); g.stroke();
+  const n = chars.length;
+  const inner = (r - g.lineWidth) * 2;
+  const cs = n === 1 ? inner * 0.62 : n === 2 ? inner * 0.44 : n === 3 ? inner * 0.31 : inner * 0.24;
+  const wScale = n >= 3 ? 1.25 : 1.08;
+  g.font = `700 ${cs}px ${MINCHO}`;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  const step = cs * (n >= 3 ? 1.0 : 1.04);
+  const y0 = cy - step * (n - 1) / 2;
+  chars.forEach((c, i) => {
+    g.save(); g.translate(cx, y0 + step * i + cs * 0.04); g.scale(wScale, 1);
+    g.fillText(c, 0, 0); g.restore();
+  });
+  g.restore();
+}
+function sealCanvas(name, px = 60) {
+  const c = document.createElement("canvas");
+  c.width = c.height = px;
+  drawSeal(c.getContext("2d"), px / 2, px / 2, px / 2 - 1, name);
+  return c;
+}
+
+/* ---------- settings (印鑑・フォルダ) ---------- */
+const DEFAULT_STAFF = ["吉田真", "吉田朗", "相澤", "玉岡", "前角地", "杉山", "宮下"];
+const Settings = {
+  v: { staff: DEFAULT_STAFF.slice(), folders: [], issuer: null, updatedAt: 0 },
+  async load() {
+    const v = await DB.getMeta("settings");
+    this.v = { staff: DEFAULT_STAFF.slice(), folders: [], issuer: null, updatedAt: 0, ...(v || {}) };
+  },
+  async save() {
+    this.v.updatedAt = Date.now();
+    await DB.putMeta("settings", this.v);
+    if (Cloud.user) { await DB.putMeta("settingsPending", true); Cloud.sync({ pull: false }); }
+  },
+  async allFolders() {
+    const set = new Set(this.v.folders);
+    (await DB.getAll()).forEach(r => r.folder && set.add(r.folder));
+    return [...set].sort((a, b) => a.localeCompare(b, "ja"));
+  }
+};
+
+/* ---------- cloud (Supabase) ---------- */
+const CFG = window.HOKOKU_CONFIG || {};
+const TABLE = "estimates";
+const Cloud = {
+  sb: null, user: null, state: "ok", pending: new Set(), deleted: new Set(), running: null,
+  init() {
+    if (!CFG.supabaseUrl || !CFG.supabaseAnonKey || !window.supabase) return false;
+    this.sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "hokoku-auth" }
+    });
+    return true;
+  },
+  async loadMeta() {
+    this.pending = new Set((await DB.getMeta("pending")) || []);
+    this.deleted = new Set((await DB.getMeta("deleted")) || []);
+  },
+  async saveMeta() {
+    await DB.putMeta("pending", [...this.pending]);
+    await DB.putMeta("deleted", [...this.deleted]);
+  },
+  setState(st) { this.state = st; const el = $("#sync"); if (el) el.outerHTML = syncChip(); },
+  async queue(r) {
+    if (!this.user) return true;
+    this.pending.add(r.id); this.deleted.delete(r.id);
+    await this.saveMeta();
+    return this.sync({ pull: false });
+  },
+  async remove(id) {
+    if (!this.user) return;
+    this.pending.delete(id); this.deleted.add(id);
+    await this.saveMeta();
+    this.sync({ pull: false });
+  },
+  sync(opt = {}) {
+    if (!this.user) return Promise.resolve(true);
+    if (this.running) { this.again = { ...(this.again || {}), ...opt }; return this.running; }
+    this.running = this._sync(opt).finally(() => {
+      this.running = null;
+      if (this.again) { const o = this.again; this.again = null; this.sync(o); }
+    });
+    return this.running;
+  },
+  async _sync({ pull = true } = {}) {
+    if (!navigator.onLine) { this.setState(this.pending.size || this.deleted.size ? "pending" : "offline"); return false; }
+    this.setState("busy");
+    let changed = false;
+    try {
+      for (const id of [...this.deleted]) {
+        const { error } = await this.sb.from(TABLE).delete().eq("id", id);
+        if (error) throw error;
+        this.deleted.delete(id); await this.saveMeta();
+      }
+      if (await DB.getMeta("settingsPending")) {
+        const v = await DB.getMeta("settings");
+        if (v) {
+          const { error } = await this.sb.from(TABLE).upsert({ id: "settings-" + this.user.id, user_id: this.user.id, data: { kind: "settings", ...v }, updated_at: new Date(v.updatedAt || Date.now()).toISOString() });
+          if (error) throw error;
+        }
+        await DB.putMeta("settingsPending", false);
+      }
+      for (const id of [...this.pending]) {
+        const r = await DB.get(id);
+        if (r) {
+          const { error } = await this.sb.from(TABLE).upsert({ id: r.id, user_id: this.user.id, data: r, updated_at: new Date(r.updatedAt).toISOString() });
+          if (error) throw error;
+        }
+        this.pending.delete(id); await this.saveMeta();
+      }
+      if (pull) changed = await this.pull();
+      this.setState("ok");
+      if (changed && S.screen === "home" && $("#sheetWrap").hidden) renderHome(true);
+      return true;
+    } catch (e) {
+      console.warn("sync", e);
+      this.setState(this.pending.size || this.deleted.size ? "pending" : "err");
+      return false;
+    }
+  },
+  async pull() {
+    const { data, error } = await this.sb.from(TABLE).select("id,data");
+    if (error) throw error;
+    const local = new Map((await DB.getAll()).map(r => [r.id, r]));
+    const remote = new Set();
+    let changed = false;
+    for (const row of data || []) {
+      if (row.data && row.data.kind === "settings") {
+        if (!(await DB.getMeta("settingsPending")) && (row.data.updatedAt || 0) > (Settings.v.updatedAt || 0)) {
+          const { kind, ...v } = row.data;
+          Settings.v = { ...Settings.v, ...v };
+          await DB.putMeta("settings", Settings.v);
+          changed = true;
+        }
+        continue;
+      }
+      remote.add(row.id);
+      const l = local.get(row.id), rr = row.data;
+      if (!rr || this.pending.has(row.id) || this.deleted.has(row.id)) continue;
+      if (S.screen === "editor" && S.report && S.report.id === row.id && S.dirty) continue;
+      if (!l || (rr.updatedAt || 0) > (l.updatedAt || 0)) { await DB.put(rr); changed = true; }
+    }
+    for (const [id] of local) {
+      if (!remote.has(id) && !this.pending.has(id)) {
+        if (S.screen === "editor" && S.report && S.report.id === id) continue;
+        await DB.del(id); changed = true;
+      }
+    }
+    return changed;
+  }
+};
+function syncChip() {
+  if (!Cloud.user) return `<div id="sync" hidden></div>`;
+  const n = Cloud.pending.size + Cloud.deleted.size;
+  const m = {
+    ok: ["", "クラウドに保存済み"],
+    busy: ["busy", "クラウドと同期しています"],
+    pending: ["pending", `未送信が${n}件あります。電波が戻ると自動で送ります`],
+    offline: ["pending", "オフラインです。端末に保存した内容は電波が戻ると送ります"],
+    err: ["err", "同期できませんでした。アカウントから再試行できます"]
+  }[Cloud.state] || ["", ""];
+  return `<div id="sync" class="sync ${m[0]}"><i></i><span>${esc(m[1])}</span></div>`;
+}
+
+/* ---------- auth ---------- */
+function renderAuth(mode = "login", msg = "", err = false) {
+  S.screen = "auth"; S.authMode = mode;
+  bar.innerHTML = `<div class="bar-in"><div class="brand"><span class="brand-mark" aria-hidden="true"></span><div><div class="brand-t">御見積書</div><div class="brand-s">見積書を作ってA4のPDFに</div></div></div></div>`;
+  const signup = mode === "signup", forgot = mode === "forgot";
+  view.innerHTML = `<div class="auth">
+    <div class="auth-head"><div class="auth-t">${signup ? "アカウントを作る" : forgot ? "パスワードの再設定" : "ログイン"}</div>
+    <div class="auth-s">${signup ? "メールアドレスとパスワードを決めてください。<br>見積書はあなただけが見られる場所に保存されます。" : forgot ? "登録したメールアドレスに再設定用のリンクを送ります。" : "見積書はアカウントごとに保存され、ほかの人には見えません。"}</div></div>
+    <div class="fgroup">
+      <label class="field"><span>メールアドレス</span><input id="auEmail" type="email" autocomplete="email" inputmode="email" autocapitalize="off" value="${esc(S.authEmail || "")}"></label>
+      ${forgot ? "" : `<label class="field"><span>パスワード${signup ? "（8文字以上）" : ""}</span><input id="auPass" type="password" autocomplete="${signup ? "new-password" : "current-password"}"></label>`}
+      <button class="btn primary block" data-act="${signup ? "authSignup" : forgot ? "authForgot" : "authLogin"}">${signup ? "アカウントを作る" : forgot ? "再設定メールを送る" : "ログイン"}</button>
+      ${msg ? `<div class="auth-msg ${err ? "err" : ""}" role="status">${msg}</div>` : ""}
+    </div>
+    <div class="auth-alt">${signup || forgot ? `<button class="link" data-act="authMode" data-m="login">ログインに戻る</button>` : `<button class="link" data-act="authMode" data-m="signup">はじめての方はこちら</button><button class="link" data-act="authMode" data-m="forgot">パスワードを忘れた</button>`}</div>
+  </div>`;
+  dock.hidden = true;
+}
+function authErr(e) {
+  const m = String(e && e.message || e || "");
+  if (/Invalid login/i.test(m)) return "メールアドレスかパスワードが違います";
+  if (/not confirmed/i.test(m)) return "確認メールのリンクをまだ開いていません。メールを確認してください";
+  if (/already registered|already exists/i.test(m)) return "このメールアドレスは登録済みです。ログインしてください";
+  if (/Password should be|at least/i.test(m)) return "パスワードは8文字以上にしてください";
+  if (/rate limit|too many/i.test(m)) return "短時間に操作が集中しました。少し待ってからもう一度お試しください";
+  if (/Signups not allowed|signup.*disabled/i.test(m)) return "新規登録は管理者からの招待制です。管理者に連絡してください";
+  if (/fetch|network/i.test(m)) return "通信できませんでした。電波の届く場所でもう一度お試しください";
+  return "うまくいきませんでした（" + esc(m) + "）";
+}
+function authVals() {
+  S.authEmail = ($("#auEmail")?.value || "").trim();
+  return { email: S.authEmail, password: $("#auPass")?.value || "" };
+}
+function folderNameSheet(title, val, act) {
+  openSheet(`<div class="sh-head"><b>${esc(title)}</b><button class="sh-close" data-act="closeSheet">閉じる</button></div>
+    <label>フォルダ名（例：イリンクス、2026年度）<input id="folderIn" value="${esc(val)}" autocomplete="off"></label>
+    <div class="vbtns"><button class="btn primary block" data-act="${act}">決定</button></div>`);
+  setTimeout(() => $("#folderIn")?.focus(), 250);
+}
+function folderInput() {
+  const n = ($("#folderIn")?.value || "").trim().replace(/\s+/g, " ").slice(0, 40);
+  if (!n) { toast("フォルダ名を入力してください"); return ""; }
+  if (n === "*") { toast("その名前は使えません"); return ""; }
+  return n;
+}
+async function moveReport(id, folder) {
+  const r = await DB.get(id); if (!r) return;
+  r.folder = folder; r.updatedAt = Date.now();
+  await DB.put(r);
+  if (S.report && S.report.id === id) S.report.folder = folder;
+  Cloud.queue(r);
+}
+async function startUser(user) {
+  Cloud.user = user;
+  await DB.open("mitsumori-" + user.id);
+  await Cloud.loadMeta();
+  await Settings.load();
+  renderHome();
+  await Cloud.sync();
+}
+const MINCHO = "'Hiragino Mincho ProN','Hiragino Mincho Pro','Yu Mincho','YuMincho','Noto Serif JP',serif";
+const GOTHIC = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Yu Gothic','Noto Sans JP',sans-serif";
+const HANG = "、。，．）」』】〕・ー：；！？";
+class Pen {
+  constructor(W, H, s) {
+    this.W = W; this.H = H; this.s = s;
+    this.c = document.createElement("canvas");
+    this.c.width = Math.round(W * s); this.c.height = Math.round(H * s);
+    this.g = this.c.getContext("2d");
+    this.g.fillStyle = "#fff"; this.g.fillRect(0, 0, this.c.width, this.c.height);
+    this.g.textBaseline = "middle"; this.g.textAlign = "left";
+  }
+  font(size, fam = MINCHO, weight = "") { this.g.font = `${weight} ${(size * this.s).toFixed(2)}px ${fam}`; }
+  mw(t) { return this.g.measureText(t).width / this.s; }
+  line(x1, y1, x2, y2, w = 0.3) { const g = this.g, s = this.s; g.lineWidth = w * s; g.strokeStyle = "#222"; g.beginPath(); g.moveTo(x1 * s, y1 * s); g.lineTo(x2 * s, y2 * s); g.stroke(); }
+  rect(x, y, w, h, lw = 0.3) { const g = this.g, s = this.s; g.lineWidth = lw * s; g.strokeStyle = "#222"; g.strokeRect(x * s, y * s, w * s, h * s); }
+  measure(t, size, fam = MINCHO, sp = 0, weight = "") {
+    this.font(size, fam, weight);
+    const ch = [...String(t)];
+    return sp ? ch.reduce((a, c) => a + this.mw(c), 0) + sp * Math.max(0, ch.length - 1) : this.mw(String(t));
+  }
+  text(t, x, y, o = {}) {
+    t = String(t ?? ""); if (!t) return 0;
+    const size = o.size || 3.5, fam = o.fam || MINCHO, sp = o.spacing || 0, g = this.g, s = this.s;
+    const w = this.measure(t, size, fam, sp, o.weight || "");
+    const sx = o.align === "center" ? x - w / 2 : o.align === "right" ? x - w : x;
+    g.fillStyle = o.color || "#1a1a1a"; g.textAlign = "left"; g.textBaseline = "middle";
+    if (sp) { let cx = sx; for (const c of t) { g.fillText(c, cx * s, y * s); cx += this.mw(c) + sp; } }
+    else g.fillText(t, sx * s, y * s);
+    return w;
+  }
+  fitLine(t, x, y, w, o = {}) {
+    t = String(t ?? ""); if (!t) return;
+    let size = o.size || 3.5; const min = o.min || 2.2, fam = o.fam || MINCHO;
+    let sp = o.spacing || 0;
+    while (size > min && this.measure(t, size, fam, sp, o.weight) > w) { size -= 0.1; sp = Math.max(0, sp * 0.9); }
+    let tt = t;
+    while (tt.length > 1 && this.measure(tt, size, fam, sp, o.weight) > w) tt = tt.slice(0, -2) + "…";
+    this.text(tt, x, y, { ...o, size, spacing: sp });
+  }
+  wrap(t, w, size, fam) {
+    this.font(size, fam);
+    const out = [];
+    for (const para of String(t).split("\n")) {
+      if (para === "") { out.push(""); continue; }
+      let line = "";
+      for (const c of para) {
+        const test = line + c;
+        if (this.mw(test) > w && line && !HANG.includes(c)) { out.push(line); line = c; }
+        else line = test;
+      }
+      out.push(line);
+    }
+    return out;
+  }
+  block(t, x, y, w, h, o = {}) {
+    t = String(t ?? "").replace(/\s+$/, "");
+    if (!t) return;
+    const fam = o.fam || MINCHO, lh = o.lh || 1.5, min = o.min || 2.2;
+    let size = o.max || 3.6, lines;
+    for (;;) {
+      lines = this.wrap(t, w, size, fam);
+      if (lines.length * size * lh <= h || size <= min) break;
+      size = Math.max(min, size - 0.12);
+    }
+    const maxLines = Math.max(1, Math.floor(h / (size * lh)));
+    if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + "…"; }
+    const total = lines.length * size * lh;
+    const y0 = o.valign === "middle" ? y + (h - total) / 2 : y;
+    lines.forEach((ln, i) => {
+      const cy = y0 + size * lh * (i + 0.5);
+      const ax = o.align === "center" ? x + w / 2 : x;
+      this.text(ln, ax, cy, { size, fam, align: o.align, spacing: o.spacing, weight: o.weight });
+      if (o.ruled) this.line(o.ruleX1 ?? x, y0 + size * lh * (i + 1), o.ruleX2 ?? x + w, y0 + size * lh * (i + 1), 0.12);
+    });
+  }
+  cell(t, x, y, w, h, o = {}) {
+    if (!t) return;
+    this.block(t, x + 1.2, y + 0.6, w - 2.4, h - 1.2, { max: o.size || 3.6, min: 2.2, align: o.align || "center", valign: "middle", fam: o.fam, spacing: o.spacing, lh: 1.35 });
+  }
+  stamp(cx, cy, name, maxR) {
+    const g = this.g, s = this.s;
+    g.lineWidth = 0.22 * s; g.strokeStyle = "#333";
+    g.beginPath(); g.arc(cx * s, cy * s, 2.4 * s, 0, Math.PI * 2); g.stroke();
+    this.text("印", cx, cy + 0.1, { size: 2.6, align: "center" });
+    if (name) drawSeal(g, cx * s, cy * s, Math.min(maxR || 4.2, 4.6) * s, name, 0.8);
+  }
+  image(img, b, rot, fit) {
+    const g = this.g, s = this.s;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if (!iw || !ih || b.w <= 0 || b.h <= 0) return;
+    const r90 = rot % 180 !== 0;
+    const rw = r90 ? ih : iw, rh = r90 ? iw : ih;
+    const k = fit === "contain" ? Math.min(b.w / rw, b.h / rh) : Math.max(b.w / rw, b.h / rh);
+    g.save();
+    g.beginPath(); g.rect(b.x * s, b.y * s, b.w * s, b.h * s); g.clip();
+    g.translate((b.x + b.w / 2) * s, (b.y + b.h / 2) * s);
+    g.rotate(rot * Math.PI / 180);
+    g.drawImage(img, -iw * k * s / 2, -ih * k * s / 2, iw * k * s, ih * k * s);
+    g.restore();
+  }
+}
+/* ---------- app state ---------- */
+const S = { screen: "home", report: null, tab: "cover", dirty: false, swap: false, swapFirst: -1, pickStart: -1, replaceIdx: -1, editSlot: -1, editPage: -1, remind: null, pdf: null, pvTok: 0, cvTimer: null, remindShown: false };
+const bar = $("#bar"), view = $("#view"), dock = $("#dock"), dockIn = $("#dockIn");
+let downloadsP = null;
+try { if (window.claude && typeof window.claude.use === "function") downloadsP = window.claude.use("downloads"); } catch (e) { downloadsP = null; }
+
+function toast(msg, opt = {}) {
+  const box = $("#toast");
+  const el = document.createElement("div");
+  el.className = "t";
+  el.innerHTML = `<span>${esc(msg)}</span>${opt.action ? `<button type="button">${esc(opt.action)}</button>` : ""}`;
+  if (opt.action) el.querySelector("button").onclick = () => { el.remove(); opt.onAction && opt.onAction(); };
+  box.appendChild(el);
+  setTimeout(() => el.remove(), opt.ms || (opt.action ? 7000 : 2600));
+}
+function busy(on, text) { $("#busy").hidden = !on; if (text) $("#busyText").textContent = text; }
+function openSheet(html) { $("#sheet").innerHTML = html; $("#sheetWrap").hidden = false; }
+function closeSheet() { $("#sheetWrap").hidden = true; $("#sheet").innerHTML = ""; }
+$("#sheetWrap").addEventListener("click", e => { if (e.target.id === "sheetWrap") { closeSheet(); afterSheetClose(); } });
+function afterSheetClose() {}
+function confirmSheet(title, text, okLabel, fn, danger = true) {
+  S._confirm = fn;
+  openSheet(`<div class="sh-head"><b>${esc(title)}</b></div><p class="sh-text">${esc(text)}</p>
+  <div class="vbtns"><button class="btn block ${danger ? "danger" : "primary"}" data-act="confirmOk">${esc(okLabel)}</button>
+  <button class="btn block" data-act="closeSheet">キャンセル</button></div>`);
+}
+
+function markDirty() {
+  S.dirty = true;
+  updateSaveBtn();
+  if (!S.remind) {
+    S.remind = setTimeout(() => {
+      S.remind = null;
+      if (S.dirty && S.screen === "editor") toast("保存していない変更があります", { action: "保存", onAction: saveReport, ms: 9000 });
+    }, 120000);
+  }
+}
+function updateSaveBtn() {
+  const b = $("#saveBtn"); if (!b) return;
+  b.classList.toggle("is-dirty", S.dirty);
+  b.textContent = S.dirty ? "保存" : "保存済み";
+  const t = $("#barTitle"); if (t && S.report) t.textContent = displayName(S.report);
+}
+async function saveReport() {
+  if (!S.report) return;
+  S.report.updatedAt = Date.now();
+  try {
+    await DB.put(JSON.parse(JSON.stringify(S.report)));
+    S.dirty = false;
+    if (S.remind) { clearTimeout(S.remind); S.remind = null; }
+    updateSaveBtn();
+    const n = $("#pdfDirty"); if (n) n.remove();
+    if (DB.mem) toast("この画面を閉じるまで保持します（端末への保存は使えません）");
+    else if (Cloud.user) {
+      toast("保存しました");
+      Cloud.queue(S.report).then(ok => { if (!ok) toast("端末に保存しました。電波が戻るとクラウドに送ります"); });
+    } else toast("保存しました");
+  } catch (e) {
+    toast("保存できませんでした");
+  }
+}
+window.addEventListener("beforeunload", e => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+async function savePdf() {
+  const p = S.pdf; if (!p) return;
+  let dl = null;
+  if (downloadsP) dl = await Promise.race([downloadsP.catch(() => null), sleep(2500).then(() => null)]);
+  if (dl) {
+    try {
+      await dl.save({ filename: p.name, data: p.blob });
+      afterPdfSaved(); return;
+    } catch (e) {
+      const code = e && e.code;
+      if (code === "declined") { toast("保存をキャンセルしました"); return; }
+      if (code === "rate_limited") { toast("少し待ってからもう一度押してください"); return; }
+      if (code === "too_large") { toast("ファイルが大きすぎます。明細を減らしてください"); return; }
+    }
+  }
+  const file = new File([p.blob], p.name, { type: "application/pdf" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: p.name }); afterPdfSaved(); return; }
+    catch (e) { if (e && e.name === "AbortError") { toast("保存をキャンセルしました"); return; } }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(p.blob); a.download = p.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  afterPdfSaved();
+}
+function afterPdfSaved() {
+  closeSheet();
+  if (S.dirty) toast("PDFを保存しました。見積書のデータも保存しますか？", { action: "保存", onAction: saveReport, ms: 10000 });
+  else toast("PDFを保存しました");
+}
+
+/* ---------- estimate model ---------- */
+const DEFAULT_ISSUER = { zip: "〒141-0031", addr: "東京都品川区西五反田５-５-７ケーエムビル５階", company: "日　都　産　業　株式会社", tel: "03-6420-0061", fax: "03-6420-0064" };
+function reiwaToday() { const d = new Date(); return `令和${d.getFullYear() - 2018}年${d.getMonth() + 1}月${d.getDate()}日`; }
+const newRow = (type = "item") => ({ id: uid(), type, name: type === "disc" ? "端数値引" : "", unit: "", qty: "", price: "", amt: "" });
+function newEstimate() {
+  return {
+    id: uid(), kind: "estimate", name: "", folder: S.folder && S.folder !== "*" ? S.folder : "",
+    date: reiwaToday(), toName: "", honor: "御中", greeting: "下記の通り御見積申し上げます。",
+    issuer: { ...(Settings.v.issuer || DEFAULT_ISSUER) },
+    workContent: "", workDate: "お打ち合わせの上", workPlace: "", validity: "６０日間",
+    stampBox: true, managerSeal: "", staffSeal: "",
+    rows: [newRow(), newRow(), newRow()], taxRate: 10, notes: "",
+    createdAt: Date.now(), updatedAt: Date.now()
+  };
+}
+function normalize(r) {
+  r.issuer = { ...DEFAULT_ISSUER, ...(r.issuer || {}) };
+  if (!Array.isArray(r.rows)) r.rows = [newRow()];
+  r.rows.forEach(x => { if (!x.id) x.id = uid(); });
+  if (r.taxRate === undefined) r.taxRate = 10;
+  return r;
+}
+function num(v) {
+  if (v === null || v === undefined) return NaN;
+  const s = String(v).replace(/[０-９．－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[,，¥￥円\s]/g, "");
+  return s === "" ? NaN : Number(s);
+}
+const yen = n => Math.round(n).toLocaleString("ja-JP");
+function rowAmount(x) {
+  if (x.type === "item") {
+    const a = num(x.amt);
+    if (!isNaN(a)) return a;
+    const q = num(x.qty), p = num(x.price);
+    if (!isNaN(q) && !isNaN(p)) return Math.round(q * p);
+    return null;
+  }
+  if (x.type === "disc") { const a = num(x.amt); return isNaN(a) ? null : -Math.abs(a); }
+  return null;
+}
+function totals(r) {
+  let gross = 0, disc = 0;
+  r.rows.forEach(x => { const a = rowAmount(x); if (a === null) return; if (x.type === "disc") disc += -a; else gross += a; });
+  const sub = gross - disc;
+  const tax = Math.floor(sub * (Number(r.taxRate) || 0) / 100);
+  return { gross, disc, sub, tax, total: sub + tax };
+}
+function fmtQty(v) {
+  const s = String(v ?? "").trim(); if (!s) return "";
+  const n = num(s); if (isNaN(n)) return s;
+  const [i, d] = String(n).split(".");
+  return Number(i).toLocaleString("ja-JP") + (d ? "." + d : "");
+}
+function displayName(r) {
+  if (r.name) return r.name;
+  return `${r.toName || "宛先未入力"} ${r.date || ""}`.trim();
+}
+
+/* ---------- drawing ---------- */
+const TL = 10.2, TR = 189.2;
+const COLS = [10.2, 22.4, 100.4, 117.9, 135.5, 153.9, 189.2];
+const RH = 4.3, HH = 4.2, CAP1 = 15, CAPN = 40;
+function spacedLabel(p, t, x, w, y, size) {
+  const ch = [...t];
+  const raw = p.measure(t, size);
+  const sp = ch.length > 1 ? Math.max(0, (w - raw) / (ch.length - 1)) : 0;
+  p.text(t, x, y, { size, spacing: sp });
+}
+function paginate(r) {
+  const rows = r.rows;
+  const pages = [rows.slice(0, CAP1)];
+  for (let i = CAP1; i < rows.length; i += CAPN) pages.push(rows.slice(i, i + CAPN));
+  return pages;
+}
+function drawTable(p, r, rows, top, nRows, startNo) {
+  const g = p.g, s = p.s;
+  g.save(); g.fillStyle = "#CDEFCB"; g.fillRect(TL * s, top * s, (TR - TL) * s, HH * s); g.restore();
+  const heads = ["NO", "品　　　　名", "単　位", "数　量", "単　価", "金　　　額"];
+  heads.forEach((h, i) => p.text(h, (COLS[i] + COLS[i + 1]) / 2, top + HH / 2, { size: 3.3, align: "center" }));
+  for (let i = 1; i < COLS.length - 1; i++) p.line(COLS[i], top, COLS[i], top + HH, 0.2);
+  p.line(TL, top + HH, TR, top + HH, 0.25);
+  let no = startNo;
+  for (let k = 0; k < nRows; k++) {
+    const y = top + HH + k * RH, cy = y + RH / 2, x = rows[k];
+    const fs = 3.3;
+    if (x && x.type === "head") {
+      p.line(COLS[1], y, COLS[1], y + RH, 0.2);
+      p.fitLine(x.name, (COLS[1] + TR) / 2, cy, TR - COLS[1] - 4, { size: fs, align: "center" });
+    } else {
+      for (let i = 1; i < COLS.length - 1; i++) p.line(COLS[i], y, COLS[i], y + RH, 0.2);
+      if (x && x.type === "item") {
+        no++;
+        p.text(String(no), (COLS[0] + COLS[1]) / 2, cy, { size: fs, align: "center" });
+        p.fitLine(x.name, COLS[1] + 0.8, cy, COLS[2] - COLS[1] - 1.6, { size: fs });
+        p.fitLine(x.unit, (COLS[2] + COLS[3]) / 2, cy, COLS[3] - COLS[2] - 1.6, { size: fs, align: "center" });
+        p.fitLine(fmtQty(x.qty), COLS[4] - 1.2, cy, COLS[4] - COLS[3] - 2, { size: fs, align: "right" });
+        const pr = num(x.price);
+        p.fitLine(isNaN(pr) ? String(x.price || "") : yen(pr), COLS[5] - 1.2, cy, COLS[5] - COLS[4] - 2, { size: fs, align: "right" });
+        const a = rowAmount(x);
+        if (a !== null) p.fitLine(yen(a), TR - 1.2, cy, TR - COLS[5] - 2, { size: fs, align: "right" });
+      } else if (x && x.type === "disc") {
+        p.fitLine(x.name || "値引", COLS[2] - 0.8, cy, COLS[2] - COLS[1] - 1.6, { size: fs, align: "right" });
+        const a = rowAmount(x);
+        if (a !== null) p.fitLine("▲ " + yen(-a), TR - 1.2, cy, TR - COLS[5] - 2, { size: fs, align: "right" });
+      }
+    }
+    if (k < nRows - 1) p.line(TL, y + RH, TR, y + RH, 0.15);
+  }
+  p.rect(TL, top, TR - TL, HH + nRows * RH, 0.3);
+  return { bottom: top + HH + nRows * RH, no };
+}
+function drawTotalsAndNotes(p, r, y) {
+  const t = totals(r);
+  const lx = COLS[5], w = TR - COLS[5];
+  [["小　計：", t.sub], ["消費税：", t.tax], ["合　計：", t.total]].forEach(([lab, v], i) => {
+    const yy = y + i * RH, cy = yy + RH / 2, last = i === 2;
+    p.text(lab, lx - 1.5, cy, { size: 3.5, align: "right", weight: "700" });
+    p.text(yen(v), TR - 1.2, cy, { size: 3.4, align: "right", weight: last ? "700" : "" });
+    p.line(lx, yy, lx, yy + RH, 0.2); p.line(TR, yy, TR, yy + RH, 0.2);
+    p.line(lx, yy + RH, TR, yy + RH, last ? 0.45 : 0.15);
+  });
+  p.rect(lx, y + 2 * RH, w, RH, 0.45);
+  let ny = y + 3 * RH + 3;
+  p.text("【特記事項及び備考】", TL, ny, { size: 3.5 });
+  const lines = String(r.notes || "").split("\n");
+  while (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  const n = Math.max(3, lines.length), bh = 4.4;
+  const top = ny + 2.4;
+  for (let i = 0; i < n; i++) {
+    if (lines[i]) p.fitLine(lines[i], TL + 0.6, top + bh * (i + 0.5), TR - TL - 1.2, { size: 3.4 });
+    if (i < n - 1) p.line(TL, top + bh * (i + 1), TR, top + bh * (i + 1), 0.15);
+  }
+  p.rect(TL, top, TR - TL, bh * n, 0.3);
+}
+function drawEstimatePage(p, r, pi) {
+  const pages = paginate(r), rows = pages[pi], last = pi === pages.length - 1;
+  const startNo = pages.slice(0, pi).flat().filter(x => x.type === "item").length;
+  const t = totals(r);
+  if (pi === 0) {
+    p.text("御見積書", 105, 37.5, { size: 9, align: "center", spacing: 9.6 });
+    p.fitLine(r.date, 188.5, 54.5, 70, { size: 3.6, align: "right" });
+    const to = [r.toName, r.honor].filter(Boolean).join("　");
+    if (to) {
+      const w = Math.min(p.measure(to, 4.8), 130);
+      p.fitLine(to, 47.8, 60.7, 130, { size: 4.8 });
+      p.line(47.6, 63.8, 47.8 + w + 0.4, 63.8, 0.3);
+    }
+    p.fitLine(r.greeting, 23.8, 71.5, 90, { size: 3.6 });
+    const is = r.issuer || {};
+    p.fitLine(is.zip, 118.4, 71.5, 70, { size: 3.6 });
+    p.fitLine(is.addr, 118.4, 76.2, 71, { size: 3.0 });
+    p.fitLine(is.company, 153.6, 82.2, 62, { size: 4.0, align: "center" });
+    if (is.tel) { p.text("電話番号：", 152.5, 93, { size: 3.5, align: "right" }); p.fitLine(is.tel, 153.5, 93, 35, { size: 3.5 }); }
+    if (is.fax) { p.text("FAX番号：", 152.5, 97.5, { size: 3.5, align: "right" }); p.fitLine(is.fax, 153.5, 97.5, 35, { size: 3.5 }); }
+    spacedLabel(p, "合計金額", 15.7, 26.5, 108.2, 3.8); p.text("：", 42.4, 108.2, { size: 3.8 });
+    p.text(`¥${yen(t.total)}-`, 48.5, 108.0, { size: 5.6, weight: "600" });
+    p.line(TL, 112.6, 117.7, 112.6, 0.45);
+    p.text("（内消費税額　）", 15.4, 114.9, { size: 3.1 });
+    p.text(`¥${yen(t.tax)}-`, 48.5, 114.9, { size: 3.6 });
+    p.line(TL, 117.2, 117.7, 117.2, 0.2);
+    if (r.stampBox) {
+      const bx = 154, bw = 35, mx = 171.5, by = 104, bh = 17.4, hh = 4.2;
+      p.rect(bx, by, bw, bh, 0.3); p.line(bx, by + hh, bx + bw, by + hh, 0.2); p.line(mx, by, mx, by + bh, 0.2);
+      p.text("責任者", (bx + mx) / 2, by + hh / 2, { size: 3.3, align: "center" });
+      p.text("担当者", (mx + bx + bw) / 2, by + hh / 2, { size: 3.3, align: "center" });
+      const cy = by + hh + (bh - hh) / 2;
+      if (r.managerSeal) drawSeal(p.g, (bx + mx) / 2 * p.s, cy * p.s, 5.4 * p.s, r.managerSeal, 0.85);
+      if (r.staffSeal) drawSeal(p.g, (mx + bx + bw) / 2 * p.s, cy * p.s, 5.4 * p.s, r.staffSeal, 0.85);
+    }
+    const info = [];
+    const wc = String(r.workContent || "").split("\n");
+    while (wc.length > 1 && wc[wc.length - 1] === "") wc.pop();
+    wc.slice(0, 3).forEach((v, i) => info.push([i ? "" : "作業内容", v]));
+    info.push(["作業日時", r.workDate], ["作業場所", r.workPlace], ["有効期限", r.validity]);
+    const nInfo = Math.max(6, Math.min(7, info.length + 1)), ih = 4.38, it = 121.4;
+    for (let i = 0; i <= nInfo; i++) p.line(TL, it + ih * i, 135.5, it + ih * i, 0.2);
+    info.forEach(([k, v], i) => {
+      const cy = it + ih * (i + 0.5);
+      if (k) { spacedLabel(p, k, 22, 22.6, cy, 3.4); p.text(":", 45.6, cy, { size: 3.4 }); }
+      p.fitLine(v, 47.8, cy, 86, { size: 3.4 });
+    });
+  } else {
+    p.fitLine(`御見積書（明細のつづき）　${[r.toName, r.honor].filter(Boolean).join(" ")}`, TL, 18, 140, { size: 4 });
+    p.fitLine(r.date, TR, 18, 50, { size: 3.4, align: "right" });
+  }
+  const top = pi === 0 ? 156.2 : 26;
+  const nRows = pi === 0 ? CAP1 : (last ? Math.max(rows.length, 8) : CAPN);
+  const { bottom } = drawTable(p, r, rows, top, nRows, startNo);
+  if (last) drawTotalsAndNotes(p, r, bottom);
+  else p.text("次ページへ続きます", TR, bottom + 4, { size: 3.2, align: "right" });
+  if (pages.length > 1) p.text(`${pi + 1} / ${pages.length}`, 105, 290, { size: 3, align: "center" });
+}
+function renderEstimatePage(r, pi, s) {
+  const p = new Pen(210, 297, s);
+  drawEstimatePage(p, r, pi);
+  return p.c;
+}
+
+/* ---------- home ---------- */
+async function renderHome(keepScroll) {
+  if (Cloud.sb && !Cloud.user) return renderAuth();
+  S.screen = "home"; S.report = null;
+  const sy = window.scrollY;
+  const all = (await DB.getAll()).filter(r => r.kind !== "settings").sort((a, b) => b.updatedAt - a.updatedAt);
+  const folders = await Settings.allFolders();
+  if (S.folder && S.folder !== "*" && S.folder !== "" && !folders.includes(S.folder)) S.folder = "*";
+  if (S.folder === undefined) S.folder = "*";
+  const list = S.folder === "*" ? all : all.filter(r => (r.folder || "") === S.folder);
+  const cnt = f => all.filter(r => (r.folder || "") === f).length;
+  const chip = (f, label, n) => `<button class="fchip ${S.folder === f ? "on" : ""}" data-act="pickFolder" data-f="${esc(f)}">${esc(label)}<small>${n}</small></button>`;
+  bar.innerHTML = `<div class="bar-in"><div class="brand"><span class="brand-mark" aria-hidden="true"></span><div><div class="brand-t">御見積書</div><div class="brand-s">見積書を作ってA4のPDFに</div></div></div>${Cloud.user ? `<button class="acct" data-act="account">アカウント</button>` : ""}</div>`;
+  view.innerHTML = `
+    ${!Cloud.sb ? `<div class="warnbar">クラウド保存の設定がまだです。今はこの端末だけに保存されます（config.js を設定すると、ログインして保存できるようになります）。</div>` : ""}
+    ${DB.mem ? `<div class="warnbar">この環境では端末に保存できません。PDFの書き出しまで済ませてください。</div>` : ""}
+    <button class="tile est-tile" data-act="new"><span class="tile-t">＋ 新しい見積書を作る</span></button>
+    <h2 class="h2">保存した見積書</h2>
+    ${syncChip()}
+    <div class="fbar">${chip("*", "すべて", all.length)}${folders.map(f => chip(f, f, cnt(f))).join("")}${cnt("") && folders.length ? chip("", "未分類", cnt("")) : ""}<button class="fchip add" data-act="newFolder">＋ フォルダ</button></div>
+    ${S.folder && S.folder !== "*" ? `<div class="ftools"><button class="mini-btn" data-act="renameFolder">フォルダ名を変更</button><button class="mini-btn" data-act="deleteFolder">フォルダを削除</button></div>` : ""}
+    ${list.length ? `<div class="list">${list.map(r => { normalize(r); return `
+      <div class="item">
+        <button class="item-main" data-act="open" data-id="${esc(r.id)}">
+          <span class="item-ico portrait" aria-hidden="true"></span>
+          <span style="min-width:0"><span class="item-t">${esc(displayName(r))}</span>
+          <span class="item-s">${S.folder === "*" && r.folder ? esc(r.folder) + "・" : ""}¥${yen(totals(r).total)}・${fmtDate(r.updatedAt)} 更新</span></span>
+        </button>
+        <button class="icon-btn" data-act="itemMenu" data-id="${esc(r.id)}" aria-label="その他の操作">…</button>
+      </div>`; }).join("")}</div>`
+      : `<div class="empty">まだ保存した見積書はありません。<br>上のボタンから作り始めましょう。<br>前回の見積書を「…」→「複製」すると、続きから早く作れます。</div>`}`;
+  dock.hidden = true;
+  window.scrollTo(0, keepScroll ? sy : 0);
+}
+async function openReport(id) {
+  const r = await DB.get(id);
+  if (!r) { toast("見積書が見つかりません"); return renderHome(); }
+  S.report = normalize(r); S.dirty = false; S.tab = "basic";
+  renderEditor();
+}
+
+/* ---------- editor ---------- */
+function renderEditor() {
+  S.screen = "editor";
+  const r = S.report;
+  bar.innerHTML = `<div class="bar-in">
+      <button class="back" data-act="back">‹ 一覧</button>
+      <div class="bar-title" id="barTitle">${esc(displayName(r))}</div>
+      <button class="save" id="saveBtn" data-act="save">保存済み</button>
+    </div>
+    <nav class="tabs">
+      <button data-act="tab" data-tab="basic" class="${S.tab === "basic" ? "on" : ""}">基本</button>
+      <button data-act="tab" data-tab="rows" class="${S.tab === "rows" ? "on" : ""}">明細</button>
+      <button data-act="tab" data-tab="preview" class="${S.tab === "preview" ? "on" : ""}">プレビュー</button>
+    </nav>`;
+  updateSaveBtn();
+  if (S.tab === "basic") renderBasic();
+  else if (S.tab === "rows") renderRows();
+  else renderPreview();
+  dock.hidden = false;
+  dockIn.innerHTML = `<button class="btn primary" data-act="exportPdf">PDFに書き出す</button>`;
+}
+function fld(path, label, ph = "", type = "") {
+  const v = esc(getPath(path));
+  const today = type === "date" ? `<button type="button" class="mini-btn" data-act="today">今日</button>` : "";
+  const inp = type === "area" ? `<textarea rows="${type === "area" ? 3 : 2}" data-f="${path}" placeholder="${esc(ph)}">${v}</textarea>`
+    : `<input data-f="${path}" value="${v}" placeholder="${esc(ph)}" autocomplete="off">`;
+  return `<label class="field"><span>${esc(label)}${today}</span>${inp}</label>`;
+}
+function getPath(path) { return path.split(".").reduce((o, k) => (o == null ? "" : o[k]), S.report) ?? ""; }
+function setPath(path, v) {
+  const parts = path.split("."); let o = S.report;
+  for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+  o[parts[parts.length - 1]] = v;
+}
+function renderBasic() {
+  const r = S.report;
+  view.innerHTML = `
+    <div class="cover-pv"><canvas id="coverCv"></canvas><div class="cv-note">入力するとこの見本に反映されます（印刷と同じ見た目）</div></div>
+    <div class="fgroup"><h3>一覧での名前</h3><label class="field"><span>空欄なら宛先と日付から自動で付きます</span><input data-f="name" value="${esc(r.name)}" placeholder="${esc(displayName({ ...r, name: "" }))}"></label></div>
+    <div class="fgroup"><h3>宛先</h3>
+      ${fld("toName", "宛先", "例：株式会社イリンクス")}
+      <div class="field"><span>敬称</span><span class="seg">${["御中", "様", "殿", ""].map(h => `<button data-act="honor" data-v="${h}" class="${r.honor === h ? "on" : ""}">${h || "なし"}</button>`).join("")}</span></div>
+      ${fld("date", "日付", "例：令和8年9月30日", "date")}
+      ${fld("greeting", "あいさつ文", "")}
+    </div>
+    <div class="fgroup"><h3>見積の内容</h3>
+      ${fld("workContent", "作業内容（改行すると2行目に続きます。3行まで）", "例：日常清掃\n(ゴミ回収、掃除機掛け)", "area")}
+      ${fld("workDate", "作業日時", "例：お打ち合わせの上")}
+      ${fld("workPlace", "作業場所", "例：RB五反田ビル7階")}
+      ${fld("validity", "有効期限", "例：６０日間")}
+    </div>
+    <div class="fgroup"><h3>発行元</h3>
+      ${fld("issuer.zip", "郵便番号")}${fld("issuer.addr", "住所")}${fld("issuer.company", "会社名")}${fld("issuer.tel", "電話番号")}${fld("issuer.fax", "FAX番号")}
+      <div style="margin-top:10px"><button class="mini-btn" data-act="issuerDefault">この発行元を次回からの初期値にする</button></div>
+    </div>
+    <div class="fgroup"><h3>印欄</h3>
+      <label class="check"><input type="checkbox" data-f="stampBox" ${r.stampBox ? "checked" : ""}>責任者・担当者の印欄を入れる</label>
+      <div id="sealPick">${sealPickers()}</div>
+    </div>`;
+  drawCoverPreview(); paintSeals();
+}
+function sealPickers() {
+  const r = S.report;
+  if (!r.stampBox) return "";
+  const row = (key, label) => `<div class="seal-h">${label}の印鑑</div><div class="seals">
+    <button class="seal-btn none ${!r[key] ? "on" : ""}" data-act="pickSeal" data-k="${key}" data-n="">押さない</button>
+    ${Settings.v.staff.map(n => `<button class="seal-btn ${r[key] === n ? "on" : ""}" data-act="pickSeal" data-k="${key}" data-n="${esc(n)}"><canvas data-seal="${esc(n)}"></canvas>${esc(n)}</button>`).join("")}
+  </div>`;
+  return row("managerSeal", "責任者") + row("staffSeal", "担当者") +
+    `<button class="mini-btn" data-act="editStaff" style="margin:0">印鑑の名前を編集</button>`;
+}
+function paintSeals() {
+  document.querySelectorAll("canvas[data-seal]").forEach(cv => {
+    const px = 60; cv.width = cv.height = px;
+    drawSeal(cv.getContext("2d"), px / 2, px / 2, px / 2 - 1, cv.dataset.seal);
+  });
+}
+function refreshSealPick() { const el = $("#sealPick"); if (el) { el.innerHTML = sealPickers(); paintSeals(); } }
+function drawCoverPreview() {
+  const cv = $("#coverCv"); if (!cv) return;
+  const px = (cv.parentElement.clientWidth || 340) * Math.min(2.5, window.devicePixelRatio || 1);
+  const c = renderEstimatePage(S.report, 0, px / 210);
+  cv.width = c.width; cv.height = c.height;
+  cv.getContext("2d").drawImage(c, 0, 0);
+}
+function sumCard() {
+  const t = totals(S.report);
+  return `<div class="sum-card" id="sumCard">
+    <span>明細の合計</span><b>${yen(t.gross)}</b>
+    ${t.disc ? `<span>値引</span><b>▲ ${yen(t.disc)}</b>` : ""}
+    <span>小計</span><b>${yen(t.sub)}</b>
+    <span>消費税（${Number(S.report.taxRate) || 0}%）</span><b>${yen(t.tax)}</b>
+    <span class="tot">合計金額</span><b>¥${yen(t.total)}-</b>
+  </div>`;
+}
+function rowHtml(x, i, no) {
+  const ops = `<span class="row-ops"><button data-act="rowMove" data-i="${i}" data-d="-1" aria-label="上へ">↑</button><button data-act="rowMove" data-i="${i}" data-d="1" aria-label="下へ">↓</button><button data-act="rowDel" data-i="${i}" aria-label="削除">×</button></span>`;
+  const f = (k, ph, cls = "", mode = "") => `<input class="${cls}" data-f="rows.${i}.${k}" value="${esc(x[k])}" placeholder="${esc(ph)}" ${mode ? `inputmode="${mode}"` : ""} autocomplete="off">`;
+  if (x.type === "head") return `<div class="row head"><div class="row-top"><span class="row-no">見出</span>${f("name", "例：日常清掃（表の中央に入ります）")}${ops}</div></div>`;
+  if (x.type === "blank") return `<div class="row blank"><div class="row-top"><span class="row-no"></span><span style="flex:1">（空行）</span>${ops}</div></div>`;
+  if (x.type === "disc") return `<div class="row disc"><div class="row-top"><span class="row-no">値引</span>${f("name", "端数値引")}${ops}</div>
+    <div class="row-amt"><span>値引額（▲で表示されます）</span>${f("amt", "例：316", "num", "decimal")}</div></div>`;
+  const q = num(x.qty), p = num(x.price);
+  const auto = !isNaN(q) && !isNaN(p) ? yen(Math.round(q * p)) : "数量×単価";
+  return `<div class="row"><div class="row-top"><span class="row-no">${no}</span>${f("name", "品名　例：ゴミ回収(平日毎日)")}${ops}</div>
+    <div class="row-grid">
+      <label>単位<input list="unitList" data-f="rows.${i}.unit" value="${esc(x.unit)}" placeholder="式" autocomplete="off"></label>
+      <label>数量${f("qty", "", "num", "decimal")}</label>
+      <label>単価${f("price", "", "num", "numeric")}</label>
+    </div>
+    <div class="row-amt"><span>金額（空欄なら数量×単価）</span><input class="num" data-f="rows.${i}.amt" data-auto="${i}" value="${esc(x.amt)}" placeholder="${esc(auto)}" inputmode="numeric" autocomplete="off"></div></div>`;
+}
+function renderRows() {
+  const r = S.report;
+  let no = 0;
+  const y = window.scrollY;
+  view.innerHTML = `${sumCard()}
+    <div class="panel">
+      <div class="prow"><span class="plabel">消費税</span>
+        <span class="seg">${[10, 8, 0].map(v => `<button data-act="taxRate" data-v="${v}" class="${Number(r.taxRate) === v ? "on" : ""}">${v ? v + "%" : "なし"}</button>`).join("")}</span></div>
+      <div class="prow"><span class="plabel">端数を値引きにする<br><span class="phint">小計をきりのいい金額にそろえます</span></span>
+        <span class="seg"><button data-act="roundDisc" data-v="100">百円</button><button data-act="roundDisc" data-v="1000">千円</button><button data-act="roundDisc" data-v="10000">万円</button></span></div>
+    </div>
+    <h2 class="h2">明細</h2>
+    <div class="rows">${r.rows.map((x, i) => rowHtml(x, i, x.type === "item" ? ++no : 0)).join("")}</div>
+    <div class="addrow">
+      <button class="btn" data-act="rowAdd" data-t="item">＋ 明細</button>
+      <button class="btn" data-act="rowAdd" data-t="head">＋ 見出し</button>
+      <button class="btn" data-act="rowAdd" data-t="disc">＋ 値引</button>
+      <button class="btn" data-act="rowAdd" data-t="blank">＋ 空行</button>
+    </div>
+    <p class="cv-note">1ページ目の表は${CAP1}行です。それより多いと2ページ目に続きます。</p>
+    <div class="fgroup"><h3>特記事項及び備考</h3>
+      <label class="field"><span>1行ずつ表の欄に入ります</span><textarea rows="4" data-f="notes" placeholder="例：※本見積金額は、指定のゴミ集積場所からの回収を前提としております。">${esc(r.notes)}</textarea></label>
+    </div>
+    <div class="cover-pv"><canvas id="coverCv"></canvas><div class="cv-note">1ページ目の見本</div></div>`;
+  window.scrollTo(0, y);
+  drawCoverPreview();
+}
+function refreshRowsLive() {
+  const sc = $("#sumCard"); if (sc) sc.outerHTML = sumCard();
+  view.querySelectorAll("input[data-auto]").forEach(inp => {
+    const x = S.report.rows[+inp.dataset.auto]; if (!x) return;
+    const q = num(x.qty), p = num(x.price);
+    inp.placeholder = !isNaN(q) && !isNaN(p) ? yen(Math.round(q * p)) : "数量×単価";
+  });
+}
+async function renderPreview() {
+  const r = S.report;
+  view.innerHTML = `<div class="pv" id="pv"></div>`;
+  const tok = ++S.pvTok;
+  const n = paginate(r).length;
+  const box = $("#pv");
+  const scale = Math.min(4, ((box.clientWidth || 340) * Math.min(2.5, window.devicePixelRatio || 1)) / 210);
+  for (let k = 0; k < n; k++) {
+    const cv = renderEstimatePage(r, k, scale);
+    if (tok !== S.pvTok || !$("#pv")) return;
+    const fig = document.createElement("figure");
+    fig.className = "pv-page"; fig.appendChild(cv);
+    const cap = document.createElement("figcaption");
+    cap.textContent = `${k + 1} / ${n}`;
+    fig.appendChild(cap); box.appendChild(fig);
+    await sleep(10);
+  }
+}
+
+/* ---------- PDF ---------- */
+async function exportPdf() {
+  if (!window.jspdf) { toast("PDF作成の部品を読み込めませんでした。開き直してください"); return; }
+  const r = S.report;
+  const n = paginate(r).length;
+  busy(true, "PDFを作成中");
+  try {
+    const doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+    for (let k = 0; k < n; k++) {
+      await sleep(20);
+      const cv = renderEstimatePage(r, k, 8);
+      if (k) doc.addPage("a4", "portrait");
+      doc.addImage(cv.toDataURL("image/png"), "PNG", 0, 0, 210, 297, undefined, "FAST");
+      cv.width = cv.height = 1;
+    }
+    const blob = doc.output("blob");
+    const base = `御見積書_${r.toName || ""}_${r.date || ""}`.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "_").replace(/_+$/, "");
+    S.pdf = { blob, name: `${base}.pdf`, pages: n };
+    busy(false);
+    openSheet(`<div class="sh-head"><b>PDFができました</b><button class="sh-close" data-act="closeSheet">閉じる</button></div>
+      <p class="sh-text">${n}ページ・A4縦・${(blob.size / 1024 / 1024).toFixed(1)}MB</p>
+      <div class="vbtns"><button class="btn primary block" data-act="savePdf">PDFを保存する</button></div>
+      <p class="sh-text" style="font-size:13px;margin-top:10px">iPhoneでは共有メニューが開いたら「“ファイル”に保存」を選ぶと、ファイルアプリに残せます。メールで直接送ることもできます。</p>
+      ${S.dirty ? `<div class="notice" id="pdfDirty">見積書のデータがまだ保存されていません。あとで直せるように、こちらも保存しておきましょう。<button class="btn block" data-act="save">見積書を保存</button></div>` : ""}`);
+  } catch (e) {
+    busy(false);
+    toast("PDFを作れませんでした");
+  }
+}
+
+/* ---------- actions ---------- */
+const ACT = {
+  new() { S.report = newEstimate(); S.tab = "basic"; S.dirty = false; markDirty(); renderEditor(); },
+  open(el) { openReport(el.dataset.id); },
+  itemMenu(el) {
+    S._menuId = el.dataset.id;
+    openSheet(`<div class="sh-head"><b>見積書の操作</b><button class="sh-close" data-act="closeSheet">閉じる</button></div>
+      <div class="vbtns"><button class="btn block" data-act="menuOpen">開く</button><button class="btn block" data-act="menuDup">複製して新しく作る（日付は今日に）</button><button class="btn block" data-act="menuMove">フォルダに移動</button><button class="btn block danger" data-act="menuDel">削除</button></div>`);
+  },
+  menuOpen() { closeSheet(); openReport(S._menuId); },
+  async menuDup() {
+    const r = await DB.get(S._menuId); if (!r) return;
+    r.id = uid(); r.name = r.name ? r.name + "（コピー）" : ""; r.date = reiwaToday(); r.createdAt = r.updatedAt = Date.now();
+    await DB.put(r); closeSheet(); toast("複製しました"); renderHome(); Cloud.queue(r);
+  },
+  menuDel() {
+    confirmSheet("見積書を削除しますか？", "削除すると元に戻せません。書き出したPDFは残ります。", "削除する", async () => { const id = S._menuId; await DB.del(id); renderHome(); toast("削除しました"); Cloud.remove(id); });
+  },
+  tab(el) { S.tab = el.dataset.tab; renderEditor(); window.scrollTo(0, 0); },
+  today() { S.report.date = reiwaToday(); const inp = view.querySelector('[data-f="date"]'); if (inp) inp.value = S.report.date; markDirty(); drawCoverPreview(); },
+  honor(el) { S.report.honor = el.dataset.v; markDirty(); renderBasic(); },
+  async issuerDefault() { Settings.v.issuer = { ...S.report.issuer }; await Settings.save(); toast("次から新しい見積書にこの発行元が入ります"); },
+  pickSeal(el) { S.report[el.dataset.k] = el.dataset.n; markDirty(); refreshSealPick(); drawCoverPreview(); },
+  taxRate(el) { S.report.taxRate = Number(el.dataset.v); markDirty(); renderRows(); },
+  rowAdd(el) {
+    const x = newRow(el.dataset.t);
+    S.report.rows.push(x); markDirty(); renderRows();
+    const ins = view.querySelectorAll(".rows .row"); const last = ins[ins.length - 1];
+    if (last) { last.scrollIntoView({ block: "center" }); const i = last.querySelector("input"); if (i && el.dataset.t !== "disc") i.focus(); }
+  },
+  rowDel(el) { S.report.rows.splice(+el.dataset.i, 1); if (!S.report.rows.length) S.report.rows.push(newRow()); markDirty(); renderRows(); },
+  rowMove(el) {
+    const rows = S.report.rows, i = +el.dataset.i, j = i + Number(el.dataset.d);
+    if (j < 0 || j >= rows.length) return;
+    [rows[i], rows[j]] = [rows[j], rows[i]]; markDirty(); renderRows();
+  },
+  roundDisc(el) {
+    const unit = Number(el.dataset.v), rows = S.report.rows;
+    let d = rows.find(x => x.type === "disc" && /端数/.test(x.name || ""));
+    let others = 0, gross = 0;
+    rows.forEach(x => { const a = rowAmount(x); if (a === null || x === d) return; if (x.type === "disc") others += -a; else gross += a; });
+    const base = gross - others, rem = ((base % unit) + unit) % unit;
+    if (!rem) { if (d) rows.splice(rows.indexOf(d), 1); toast("小計はすでにきりのいい金額です"); markDirty(); renderRows(); return; }
+    if (!d) {
+      d = newRow("disc");
+      let at = rows.length; while (at > 0 && rows[at - 1].type === "blank") at--;
+      rows.splice(at, 0, d);
+    }
+    d.amt = String(rem); markDirty(); renderRows();
+    toast(`端数値引 ▲${yen(rem)} を入れました`);
+  },
+  exportPdf() { exportPdf(); },
+  savePdf() { savePdf(); },
+  editStaff() {
+    openSheet(`<div class="sh-head"><b>印鑑の名前</b><button class="sh-close" data-act="closeSheet">閉じる</button></div>
+      <p class="sh-text">1行に1人ずつ、印鑑に入れる名前（苗字）を書いてください。4文字まで印鑑に入ります。</p>
+      <textarea id="staffTa" rows="7">${esc(Settings.v.staff.join("\n"))}</textarea>
+      <div class="vbtns"><button class="btn primary block" data-act="saveStaff">保存する</button></div>`);
+  },
+  async saveStaff() {
+    const v = ($("#staffTa")?.value || "").split(/\n/).map(s => s.trim()).filter(Boolean);
+    Settings.v.staff = [...new Set(v)].slice(0, 30);
+    await Settings.save(); closeSheet(); refreshSealPick(); toast("印鑑の名前を保存しました");
+  },
+  pickFolder(el) { S.folder = el.dataset.f; renderHome(true); },
+  newFolder() { folderNameSheet("新しいフォルダ", "", "createFolder"); },
+  async createFolder() {
+    const n = folderInput(); if (!n) return;
+    if (!Settings.v.folders.includes(n)) Settings.v.folders.push(n);
+    await Settings.save(); closeSheet();
+    if (S._moveId) { await moveReport(S._moveId, n); S._moveId = null; }
+    S.folder = n; renderHome(); toast(`「${n}」を作りました`);
+  },
+  renameFolder() { folderNameSheet("フォルダ名を変更", S.folder, "doRenameFolder"); },
+  async doRenameFolder() {
+    const n = folderInput(); if (!n || n === S.folder) return closeSheet();
+    const old = S.folder;
+    busy(true, "変更しています");
+    for (const r of await DB.getAll()) if (r.folder === old) { r.folder = n; await DB.put(r); if (Cloud.user) Cloud.pending.add(r.id); }
+    Settings.v.folders = Settings.v.folders.filter(f => f !== old);
+    if (!Settings.v.folders.includes(n)) Settings.v.folders.push(n);
+    if (Cloud.user) await Cloud.saveMeta();
+    await Settings.save();
+    busy(false); closeSheet(); S.folder = n; renderHome(); toast("フォルダ名を変更しました");
+  },
+  deleteFolder() {
+    const f = S.folder;
+    confirmSheet(`「${f}」を削除しますか？`, "中の報告書は削除されず、「未分類」に移ります。", "フォルダを削除", async () => {
+      for (const r of await DB.getAll()) if (r.folder === f) { r.folder = ""; await DB.put(r); if (Cloud.user) Cloud.pending.add(r.id); }
+      Settings.v.folders = Settings.v.folders.filter(x => x !== f);
+      if (Cloud.user) await Cloud.saveMeta();
+      await Settings.save();
+      S.folder = "*"; renderHome(); toast("フォルダを削除しました");
+    });
+  },
+  async menuMove() {
+    const r = await DB.get(S._menuId); if (!r) return closeSheet();
+    const folders = await Settings.allFolders();
+    openSheet(`<div class="sh-head"><b>フォルダに移動</b><button class="sh-close" data-act="closeSheet">閉じる</button></div>
+      <div class="fpick">
+        <button class="btn block ${!r.folder ? "on" : ""}" data-act="moveTo" data-f="">未分類</button>
+        ${folders.map(f => `<button class="btn block ${r.folder === f ? "on" : ""}" data-act="moveTo" data-f="${esc(f)}">${esc(f)}</button>`).join("")}
+        <button class="btn block" data-act="moveNew">＋ 新しいフォルダを作って移動</button>
+      </div>`);
+  },
+  async moveTo(el) { await moveReport(S._menuId, el.dataset.f); closeSheet(); renderHome(true); toast(el.dataset.f ? `「${el.dataset.f}」に移動しました` : "未分類に移動しました"); },
+  moveNew() { S._moveId = S._menuId; folderNameSheet("新しいフォルダ", "", "createFolder"); },
+  authMode(el) { authVals(); renderAuth(el.dataset.m); },
+  async authLogin() {
+    const v = authVals();
+    if (!v.email || !v.password) return renderAuth("login", "メールアドレスとパスワードを入力してください", true);
+    busy(true, "ログインしています");
+    try {
+      const { data, error } = await Cloud.sb.auth.signInWithPassword(v);
+      if (error) throw error;
+      busy(false); await startUser(data.user);
+    } catch (e) { busy(false); renderAuth("login", authErr(e), true); }
+  },
+  async authSignup() {
+    const v = authVals();
+    if (!v.email || v.password.length < 8) return renderAuth("signup", "メールアドレスと8文字以上のパスワードを入力してください", true);
+    busy(true, "アカウントを作っています");
+    try {
+      const { data, error } = await Cloud.sb.auth.signUp({ ...v, options: { emailRedirectTo: location.origin + location.pathname } });
+      if (error) throw error;
+      busy(false);
+      if (data.session) await startUser(data.user);
+      else renderAuth("login", `${esc(v.email)} に確認メールを送りました。メールのリンクを開いてから、ここでログインしてください。`);
+    } catch (e) { busy(false); renderAuth("signup", authErr(e), true); }
+  },
+  async authForgot() {
+    const v = authVals();
+    if (!v.email) return renderAuth("forgot", "メールアドレスを入力してください", true);
+    busy(true, "送信しています");
+    try {
+      const { error } = await Cloud.sb.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname });
+      if (error) throw error;
+      busy(false); renderAuth("login", "再設定用のメールを送りました。メールのリンクを開くと新しいパスワードを決められます。");
+    } catch (e) { busy(false); renderAuth("forgot", authErr(e), true); }
+  },
+  async setNewPass() {
+    const p = $("#newPass")?.value || "";
+    if (p.length < 8) { toast("パスワードは8文字以上にしてください"); return; }
+    busy(true, "変更しています");
+    const { error } = await Cloud.sb.auth.updateUser({ password: p });
+    busy(false);
+    if (error) { toast(authErr(error)); return; }
+    closeSheet(); toast("パスワードを変更しました");
+  },
+  account() {
+    const n = Cloud.pending.size + Cloud.deleted.size;
+    openSheet(`<div class="sh-head"><b>アカウント</b><button class="sh-close" data-act="closeSheet">閉じる</button></div>
+      <div class="kv"><span>ログイン中</span><b>${esc(Cloud.user.email || "")}</b></div>
+      <div class="kv"><span>未送信</span><b>${n ? n + "件" : "なし"}</b></div>
+      <div class="vbtns"><button class="btn block" data-act="syncNow">今すぐ同期する</button>
+      <button class="btn block" data-act="changePass">パスワードを変更する</button>
+      <button class="btn block danger" data-act="logout">ログアウト</button></div>`);
+  },
+  async syncNow() { closeSheet(); const ok = await Cloud.sync({ gc: true }); toast(ok ? "同期しました" : "同期できませんでした。電波を確認してください"); renderHome(true); },
+  changePass() {
+    openSheet(`<div class="sh-head"><b>新しいパスワード</b><button class="sh-close" data-act="closeSheet">閉じる</button></div>
+      <label>8文字以上<input id="newPass" type="password" autocomplete="new-password"></label>
+      <div class="vbtns"><button class="btn primary block" data-act="setNewPass">変更する</button></div>`);
+  },
+  logout() {
+    const n = Cloud.pending.size + Cloud.deleted.size;
+    const go = async () => {
+      const uidv = Cloud.user && Cloud.user.id;
+      busy(true, "ログアウトしています");
+      try { await Cloud.sb.auth.signOut(); } catch (e) {}
+      Cloud.user = null; DB.close();
+      if (uidv && !n) { try { indexedDB.deleteDatabase("mitsumori-" + uidv); } catch (e) {} }
+      busy(false); renderAuth("login", "ログアウトしました");
+    };
+    if (n) confirmSheet("未送信のデータがあります", `クラウドにまだ送っていない変更が${n}件あります。ログアウトしてもこの端末には残り、次にログインしたときに送ります。`, "ログアウトする", go);
+    else confirmSheet("ログアウトしますか？", "報告書はクラウドに保存されているので、もう一度ログインすれば続きから使えます。", "ログアウトする", go);
+  },
+  async confirmOk() { const fn = S._confirm; S._confirm = null; closeSheet(); if (fn) await fn(); },
+  closeSheet() { closeSheet(); },
+  closeSheetRender() { closeSheet(); afterSheetClose(); },
+  back() {
+    if (!S.dirty) return renderHome();
+    openSheet(`<div class="sh-head"><b>保存していない変更があります</b></div><p class="sh-text">一覧に戻る前に保存しますか？</p>
+      <div class="vbtns"><button class="btn primary block" data-act="saveBack">保存して戻る</button>
+      <button class="btn block danger" data-act="discardBack">保存せずに戻る</button>
+      <button class="btn block" data-act="closeSheet">編集を続ける</button></div>`);
+  },
+  async saveBack() { closeSheet(); await saveReport(); renderHome(); },
+  discardBack() { closeSheet(); S.dirty = false; if (S.remind) { clearTimeout(S.remind); S.remind = null; } renderHome(); },
+  save() { saveReport(); },
+
+};
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (!el || el.disabled) return;
+  const fn = ACT[el.dataset.act];
+  if (fn) { e.preventDefault(); fn(el, e); }
+});
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (!S.report || !el.dataset.f || el.type === "checkbox") return;
+  setPath(el.dataset.f, el.value);
+  markDirty();
+  if (el.dataset.f.startsWith("rows.")) refreshRowsLive();
+  clearTimeout(S.cvTimer); S.cvTimer = setTimeout(drawCoverPreview, 250);
+});
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.type === "checkbox" && el.dataset.f === "stampBox" && S.report) {
+    S.report.stampBox = el.checked; markDirty(); refreshSealPick(); drawCoverPreview();
+  }
+});
+let rzT; window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { if (S.screen === "editor") drawCoverPreview(); }, 200); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && S.screen === "auth" && e.target.matches("#auEmail,#auPass")) {
+    e.preventDefault();
+    const b = view.querySelector(".btn.primary"); if (b) b.click();
+  }
+});
+window.addEventListener("online", () => Cloud.sync());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.screen === "home") Cloud.sync(); });
+
+(async function init() {
+  if (Cloud.init()) {
+    Cloud.sb.auth.onAuthStateChange((ev) => {
+      if (ev === "PASSWORD_RECOVERY") setTimeout(() => ACT.changePass(), 300);
+    });
+    let session = null;
+    try { session = (await Cloud.sb.auth.getSession()).data.session; } catch (e) {}
+    if (session) await startUser(session.user); else renderAuth();
+  } else {
+    await DB.open();
+    await Settings.load();
+    renderHome();
+  }
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(() => {});
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+})();
+
+</script>
+</body>
+</html>

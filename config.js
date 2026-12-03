@@ -1,0 +1,4 @@
+window.HOKOKU_CONFIG = {
+  supabaseUrl: "https://epdkozqifqqievzjamyp.supabase.co",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVwZGtvenFpZnFxaWV2emphbXlwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMyOTkyMzUsImV4cCI6MjEwODg3NTIzNX0.xdNIm6HpKmmGc6dtObUMqIC04T9TZY_7SvNCsa0aU1g"
+};
