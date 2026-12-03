@@ -271,6 +271,10 @@ main{max-width:760px;margin:0 auto;padding:16px 14px 120px}
 .row{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .row.head{border-left:4px solid var(--accent)}
 .row.disc{border-left:4px solid var(--warn)}
+.row.fee{border-left:4px solid #3E9A6A}
+.fee-grid{grid-template-columns:1fr 1fr 1fr}
+.fee-calc{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5}
+.fee-calc b{color:var(--ink)}
 .row.blank{padding:6px 10px;color:var(--muted);font-size:13px}
 .row-top{display:flex;align-items:center;gap:6px}
 .row-no{flex:none;min-width:26px;font-size:12px;color:var(--muted);font-weight:700}
@@ -787,7 +791,18 @@ function afterPdfSaved() {
 /* ---------- estimate model ---------- */
 const DEFAULT_ISSUER = { zip: "〒141-0031", addr: "東京都品川区西五反田５-５-７ケーエムビル５階", company: "日　都　産　業　株式会社", tel: "03-6420-0061", fax: "03-6420-0064" };
 function reiwaToday() { const d = new Date(); return `令和${d.getFullYear() - 2018}年${d.getMonth() + 1}月${d.getDate()}日`; }
-const newRow = (type = "item") => ({ id: uid(), type, name: type === "disc" ? "端数値引" : "", unit: "", qty: "", price: "", amt: "" });
+const newRow = (type = "item") => ({ id: uid(), type, name: type === "disc" ? "端数値引" : type === "fee" ? "諸経費" : "", unit: type === "fee" ? "式" : "", qty: "", price: "", amt: "", pct: type === "fee" ? "10" : "", from: "", to: "" });
+const isNo = x => x.type === "item" || x.type === "fee";
+function rowNumbers(rows) { const m = new Map(); let n = 0; rows.forEach(x => { if (isNo(x)) m.set(x, ++n); }); return m; }
+function feeInfo(x, rows) {
+  const nums = rowNumbers(rows), me = nums.get(x) || 0;
+  const from = isNaN(num(x.from)) ? 1 : num(x.from);
+  const to = isNaN(num(x.to)) ? me - 1 : num(x.to);
+  let base = 0;
+  rows.forEach(y => { if (y.type !== "item") return; const n = nums.get(y); if (n >= from && n <= to) { const a = rowAmount(y, rows); if (a !== null) base += a; } });
+  const pct = num(x.pct);
+  return { from, to, base, pct, amount: isNaN(pct) ? null : Math.floor(base * pct / 100) };
+}
 function newEstimate() {
   return {
     id: uid(), kind: "estimate", name: "", folder: S.folder && S.folder !== "*" ? S.folder : "",
@@ -812,7 +827,12 @@ function num(v) {
   return s === "" ? NaN : Number(s);
 }
 const yen = n => Math.round(n).toLocaleString("ja-JP");
-function rowAmount(x) {
+function rowAmount(x, rows) {
+  if (x.type === "fee") {
+    const a = num(x.amt);
+    if (!isNaN(a)) return a;
+    return feeInfo(x, rows || (S.report ? S.report.rows : [])).amount;
+  }
   if (x.type === "item") {
     const a = num(x.amt);
     if (!isNaN(a)) return a;
@@ -825,7 +845,7 @@ function rowAmount(x) {
 }
 function totals(r) {
   let gross = 0, disc = 0;
-  r.rows.forEach(x => { const a = rowAmount(x); if (a === null) return; if (x.type === "disc") disc += -a; else gross += a; });
+  r.rows.forEach(x => { const a = rowAmount(x, r.rows); if (a === null) return; if (x.type === "disc") disc += -a; else gross += a; });
   const sub = gross - disc;
   const tax = Math.floor(sub * (Number(r.taxRate) || 0) / 100);
   return { gross, disc, sub, tax, total: sub + tax };
@@ -881,11 +901,22 @@ function drawTable(p, r, rows, top, nRows, startNo) {
         p.fitLine(fmtQty(x.qty), COLS[4] - 1.2, cy, COLS[4] - COLS[3] - 2, { size: fs, align: "right" });
         const pr = num(x.price);
         p.fitLine(isNaN(pr) ? String(x.price || "") : yen(pr), COLS[5] - 1.2, cy, COLS[5] - COLS[4] - 2, { size: fs, align: "right" });
-        const a = rowAmount(x);
+        const a = rowAmount(x, r.rows);
         if (a !== null) p.fitLine(yen(a), TR - 1.2, cy, TR - COLS[5] - 2, { size: fs, align: "right" });
+      } else if (x && x.type === "fee") {
+        no++;
+        const a = rowAmount(x, r.rows);
+        p.text(String(no), (COLS[0] + COLS[1]) / 2, cy, { size: fs, align: "center" });
+        p.fitLine(x.name || "諸経費", COLS[1] + 0.8, cy, COLS[2] - COLS[1] - 1.6, { size: fs });
+        p.fitLine(x.unit || "式", (COLS[2] + COLS[3]) / 2, cy, COLS[3] - COLS[2] - 1.6, { size: fs, align: "center" });
+        p.text("1", COLS[4] - 1.2, cy, { size: fs, align: "right" });
+        if (a !== null) {
+          p.fitLine(yen(a), COLS[5] - 1.2, cy, COLS[5] - COLS[4] - 2, { size: fs, align: "right" });
+          p.fitLine(yen(a), TR - 1.2, cy, TR - COLS[5] - 2, { size: fs, align: "right" });
+        }
       } else if (x && x.type === "disc") {
         p.fitLine(x.name || "値引", COLS[2] - 0.8, cy, COLS[2] - COLS[1] - 1.6, { size: fs, align: "right" });
-        const a = rowAmount(x);
+        const a = rowAmount(x, r.rows);
         if (a !== null) p.fitLine("▲ " + yen(-a), TR - 1.2, cy, TR - COLS[5] - 2, { size: fs, align: "right" });
       }
     }
@@ -919,7 +950,7 @@ function drawTotalsAndNotes(p, r, y) {
 }
 function drawEstimatePage(p, r, pi) {
   const pages = paginate(r), rows = pages[pi], last = pi === pages.length - 1;
-  const startNo = pages.slice(0, pi).flat().filter(x => x.type === "item").length;
+  const startNo = pages.slice(0, pi).flat().filter(isNo).length;
   const t = totals(r);
   if (pi === 0) {
     p.text("御見積書", 105, 37.5, { size: 9, align: "center", spacing: 9.6 });
@@ -1122,6 +1153,14 @@ function rowHtml(x, i, no) {
   const f = (k, ph, cls = "", mode = "") => `<input class="${cls}" data-f="rows.${i}.${k}" value="${esc(x[k])}" placeholder="${esc(ph)}" ${mode ? `inputmode="${mode}"` : ""} autocomplete="off">`;
   if (x.type === "head") return `<div class="row head"><div class="row-top"><span class="row-no">見出</span>${f("name", "例：日常清掃（表の中央に入ります）")}${ops}</div></div>`;
   if (x.type === "blank") return `<div class="row blank"><div class="row-top"><span class="row-no"></span><span style="flex:1">（空行）</span>${ops}</div></div>`;
+  if (x.type === "fee") return `<div class="row fee"><div class="row-top"><span class="row-no">${no}</span>${f("name", "諸経費")}${ops}</div>
+    <div class="row-grid fee-grid">
+      <label>率（%）${f("pct", "10", "num", "decimal")}</label>
+      <label>対象 No.から${f("from", "1", "num", "numeric")}</label>
+      <label>No.まで${f("to", String(Math.max(1, no - 1)), "num", "numeric")}</label>
+    </div>
+    <div class="fee-calc" data-fee="${i}">${feeText(x)}</div>
+    <div class="row-amt"><span>金額を直接入れる（空欄なら自動計算）</span><input class="num" data-f="rows.${i}.amt" value="${esc(x.amt)}" placeholder="自動" inputmode="numeric" autocomplete="off"></div></div>`;
   if (x.type === "disc") return `<div class="row disc"><div class="row-top"><span class="row-no">値引</span>${f("name", "端数値引")}${ops}</div>
     <div class="row-amt"><span>値引額（▲で表示されます）</span>${f("amt", "例：316", "num", "decimal")}</div></div>`;
   const q = num(x.qty), p = num(x.price);
@@ -1133,6 +1172,11 @@ function rowHtml(x, i, no) {
       <label>単価${f("price", "", "num", "numeric")}</label>
     </div>
     <div class="row-amt"><span>金額（空欄なら数量×単価）</span><input class="num" data-f="rows.${i}.amt" data-auto="${i}" value="${esc(x.amt)}" placeholder="${esc(auto)}" inputmode="numeric" autocomplete="off"></div></div>`;
+}
+function feeText(x) {
+  const fi = feeInfo(x, S.report.rows);
+  if (fi.to < fi.from) return "対象になる明細がありません。No.の範囲を確認してください";
+  return `No.${fi.from}〜${fi.to} の合計 ${yen(fi.base)}円 × ${isNaN(fi.pct) ? "?" : fi.pct}% ＝ <b>${fi.amount === null ? "—" : yen(fi.amount) + "円"}</b>（1円未満切り捨て）`;
 }
 function renderRows() {
   const r = S.report;
@@ -1146,12 +1190,13 @@ function renderRows() {
         <span class="seg"><button data-act="roundDisc" data-v="100">百円</button><button data-act="roundDisc" data-v="1000">千円</button><button data-act="roundDisc" data-v="10000">万円</button></span></div>
     </div>
     <h2 class="h2">明細</h2>
-    <div class="rows">${r.rows.map((x, i) => rowHtml(x, i, x.type === "item" ? ++no : 0)).join("")}</div>
+    <div class="rows">${r.rows.map((x, i) => rowHtml(x, i, isNo(x) ? ++no : 0)).join("")}</div>
     <div class="addrow">
       <button class="btn" data-act="rowAdd" data-t="item">＋ 明細</button>
       <button class="btn" data-act="rowAdd" data-t="head">＋ 見出し</button>
       <button class="btn" data-act="rowAdd" data-t="disc">＋ 値引</button>
       <button class="btn" data-act="rowAdd" data-t="blank">＋ 空行</button>
+      <button class="btn" data-act="rowAdd" data-t="fee" style="grid-column:1/-1">＋ 諸経費（○%で自動計算）</button>
     </div>
     <p class="cv-note">1ページ目の表は${CAP1}行です。それより多いと2ページ目に続きます。</p>
     <div class="fgroup"><h3>特記事項及び備考</h3>
@@ -1168,6 +1213,7 @@ function refreshRowsLive() {
     const q = num(x.qty), p = num(x.price);
     inp.placeholder = !isNaN(q) && !isNaN(p) ? yen(Math.round(q * p)) : "数量×単価";
   });
+  view.querySelectorAll("[data-fee]").forEach(el => { const x = S.report.rows[+el.dataset.fee]; if (x) el.innerHTML = feeText(x); });
 }
 async function renderPreview() {
   const r = S.report;
@@ -1258,7 +1304,7 @@ const ACT = {
     const unit = Number(el.dataset.v), rows = S.report.rows;
     let d = rows.find(x => x.type === "disc" && /端数/.test(x.name || ""));
     let others = 0, gross = 0;
-    rows.forEach(x => { const a = rowAmount(x); if (a === null || x === d) return; if (x.type === "disc") others += -a; else gross += a; });
+    rows.forEach(x => { const a = rowAmount(x, rows); if (a === null || x === d) return; if (x.type === "disc") others += -a; else gross += a; });
     const base = gross - others, rem = ((base % unit) + unit) % unit;
     if (!rem) { if (d) rows.splice(rows.indexOf(d), 1); toast("小計はすでにきりのいい金額です"); markDirty(); renderRows(); return; }
     if (!d) {
