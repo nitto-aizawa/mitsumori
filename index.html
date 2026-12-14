@@ -912,7 +912,7 @@ function drawTable(p, r, rows, top, nRows, startNo) {
         p.text(String(no), (COLS[0] + COLS[1]) / 2, cy, { size: fs, align: "center" });
         p.fitLine(x.name, COLS[1] + 0.8, cy, COLS[2] - COLS[1] - 1.6, { size: fs });
         p.fitLine(x.unit, (COLS[2] + COLS[3]) / 2, cy, COLS[3] - COLS[2] - 1.6, { size: fs, align: "center" });
-        p.fitLine(fmtQty(x.qty), COLS[4] - 1.2, cy, COLS[4] - COLS[3] - 2, { size: fs, align: "right" });
+        p.fitLine(fmtQty(x.qty), (COLS[3] + COLS[4]) / 2, cy, COLS[4] - COLS[3] - 2, { size: fs, align: "center" });
         const pr = num(x.price);
         p.fitLine(isNaN(pr) ? String(x.price || "") : yen(pr), COLS[5] - 1.2, cy, COLS[5] - COLS[4] - 2, { size: fs, align: "right" });
         const a = rowAmount(x, liveRows(r));
@@ -920,7 +920,7 @@ function drawTable(p, r, rows, top, nRows, startNo) {
       } else if (x && x.type === "sub") {
         p.fitLine(x.name, COLS[1] + 3.5, cy, COLS[2] - COLS[1] - 4.3, { size: fs });
         p.fitLine(x.unit, (COLS[2] + COLS[3]) / 2, cy, COLS[3] - COLS[2] - 1.6, { size: fs, align: "center" });
-        p.fitLine(fmtQty(x.qty), COLS[4] - 1.2, cy, COLS[4] - COLS[3] - 2, { size: fs, align: "right" });
+        p.fitLine(fmtQty(x.qty), (COLS[3] + COLS[4]) / 2, cy, COLS[4] - COLS[3] - 2, { size: fs, align: "center" });
         const pr = num(x.price);
         p.fitLine(isNaN(pr) ? String(x.price || "") : yen(pr), COLS[5] - 1.2, cy, COLS[5] - COLS[4] - 2, { size: fs, align: "right" });
         const a = lineAmount(x);
@@ -931,7 +931,7 @@ function drawTable(p, r, rows, top, nRows, startNo) {
         p.text(String(no), (COLS[0] + COLS[1]) / 2, cy, { size: fs, align: "center" });
         p.fitLine(x.name || "諸経費", COLS[1] + 0.8, cy, COLS[2] - COLS[1] - 1.6, { size: fs });
         p.fitLine(x.unit || "式", (COLS[2] + COLS[3]) / 2, cy, COLS[3] - COLS[2] - 1.6, { size: fs, align: "center" });
-        p.text("1", COLS[4] - 1.2, cy, { size: fs, align: "right" });
+        p.text("1", (COLS[3] + COLS[4]) / 2, cy, { size: fs, align: "center" });
         if (a !== null) {
           p.fitLine(yen(a), COLS[5] - 1.2, cy, COLS[5] - COLS[4] - 2, { size: fs, align: "right" });
           p.fitLine(yen(a), TR - 1.2, cy, TR - COLS[5] - 2, { size: fs, align: "right" });
